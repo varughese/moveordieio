@@ -45,6 +45,16 @@ io.on('connection', function (socket) {
         if (typeof reply === 'function') reply();
     });
 
+    // Only answer the inspecting player. Send the same game state exposed on
+    // join, without turning diagnostics into a broadcast to the whole room.
+    var nextSnapshot = 0;
+    socket.on('debug_snapshot', function (request) {
+        var now = Date.now();
+        if (!Number.isFinite(request) || now < nextSnapshot) return;
+        nextSnapshot = now + 200;
+        socket.emit('debug_snapshot', { request: request, players: players, tiles: tiles, score: score });
+    });
+
     socket.on('update_moves', function (state) {
         if (!state || ![state.x, state.y, state.vx, state.vy, state.t].every(Number.isFinite) ||
             state.x < 0 || state.x > map.width * map.tilewidth ||

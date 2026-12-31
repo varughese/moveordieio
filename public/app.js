@@ -1,6 +1,9 @@
 var options = new URLSearchParams(location.search);
+var lag = Math.min(2000, Math.max(0, Number(options.get('lag')) || 0));
+var jitter = Math.min(lag, Math.max(0, Number(options.get('jitter')) || 0));
 var showPhysics = options.has('physics');
 var game = new Phaser.Game({
+    parent: 'arena',
     width: 27 * 62,
     height: 15 * 62,
     renderer: Phaser.AUTO,
@@ -13,6 +16,8 @@ var socket;
 var players = {};
 var cursors;
 var scoreText;
+var score;
+var inspector;
 var map, layer;
 var tick = 0;
 var colorHash = {
@@ -21,6 +26,10 @@ var colorHash = {
     green: { num: 13, tint: 0x87d65b },
     pink: { num: 14, tint: 0xcd45ca }
 };
+var tileColors = {};
+Object.keys(colorHash).forEach(function (color) {
+    tileColors[colorHash[color].num] = color;
+});
 
 function preload() {
     game.stage.disableVisibilityChange = true; // Allow side-by-side windows.
@@ -28,8 +37,6 @@ function preload() {
     game.load.image('tiles', 'assets/sprites/tilelistspritesheet.png');
     game.load.spritesheet('dude', 'assets/dude.png', 32, 48);
     game.scale.scaleMode = Phaser.ScaleManager.SHOW_ALL;
-    game.scale.pageAlignVertically = true;
-    game.scale.pageAlignHorizontally = true;
 }
 
 function create() {
@@ -45,7 +52,7 @@ function create() {
     cursors = game.input.keyboard.createCursorKeys();
 
     socket = io();
-    if (options.has('debug')) showNetworkStats();
+    inspector = createInspector(game, socket, { open: options.has('debug'), lag: lag, jitter: jitter }, readClientState);
     socket.on('board', function (board) {
         layer.layer.data.forEach(function (row) {
             row.forEach(function (tile) {
@@ -56,7 +63,8 @@ function create() {
             });
         });
         layer.dirty = true;
-        scoreText.text = 'SCORE: ' + board.score;
+        score = board.score;
+        scoreText.text = 'SCORE: ' + score;
     });
     socket.on('new_player', function (roster) {
         Object.keys(roster).forEach(function (id) {
@@ -81,34 +89,57 @@ function create() {
     socket.on('paint', function (data) {
         var tile = map.getTile(data.index % map.width, Math.floor(data.index / map.width));
         paintTile(tile, data.color);
-        scoreText.text = 'SCORE: ' + data.score;
+        score = data.score;
+        scoreText.text = 'SCORE: ' + score;
     });
 }
 
-function showNetworkStats() {
-    game.time.advancedTiming = true;
-    var stats = game.add.text(game.width - 16, 16, '', { fontSize: '26px', fill: '#000' });
-    stats.anchor.x = 1;
-    game.time.events.loop(1000, function () {
-        if (!socket.connected) {
-            stats.text = '';
-            return;
+// Read the displayed world independently of the server snapshot. In
+// particular, the local tile color can change before the server confirms it.
+function readClientState() {
+    var state = { players: {}, tiles: {}, score: score };
+    if (!player) return state;
+    Object.keys(players).forEach(function (id) {
+        var p = players[id];
+        var local = p === player;
+        var samples = p.movement.samples;
+        var last = local ? p.lastSent : samples[samples.length - 1];
+        var entry = state.players[id] = {
+            id: id, color: p.data.color, local: local,
+            x: p.sprite.x, y: p.sprite.y, direction: p.direction,
+            t: last ? last.t : p.data.t
+        };
+        if (local) {
+            entry.vx = p.sprite.body.velocity.x;
+            entry.vy = p.sprite.body.velocity.y;
+            entry.input = {};
+            ['left', 'up', 'down', 'right'].forEach(function (key) {
+                entry.input[key] = cursors[key].isDown;
+            });
+            entry.lastSent = last;
+        } else {
+            entry.vx = last && last.vx;
+            entry.vy = last && last.vy;
+            entry.buffer = samples.slice();
         }
-        var start = performance.now();
-        var transport = socket.io.engine.transport.name;
-        socket.emit('latency_check', function () {
-            var ms = Math.round(performance.now() - start);
-            stats.text = game.time.fps + ' FPS   ' + transport + '   RTT ' + ms + ' ms';
+    });
+    layer.layer.data.forEach(function (row) {
+        row.forEach(function (tile) {
+            if (tileColors[tile.index]) state.tiles[tile.y * map.width + tile.x] = tileColors[tile.index];
         });
     });
+    return state;
+}
+
+function send(name, data) {
+    inspector.outgoing(name, data);
+    socket.emit(name, data);
 }
 
 // Optional delay on received movement for local multiplayer testing.
 // Preserve Socket.IO ordering even when two random delays would cross.
 function simulateLag(handler) {
-    var lag = Math.min(2000, Math.max(0, Number(options.get('lag')) || 0));
     if (!lag) return handler;
-    var jitter = Math.min(lag, Math.max(0, Number(options.get('jitter')) || 0));
     var due = 0;
     return function (data) {
         var now = performance.now();
@@ -135,7 +166,7 @@ function touchTile(sprite, tile) {
     // A continuous contact counts once, even when two players share a tile.
     if (tile.lastTouch === undefined || tile.lastTouch < tick - 1) {
         paintTile(tile, player.data.color);
-        socket.emit('paint', tile.y * map.width + tile.x);
+        send('paint', tile.y * map.width + tile.x);
     }
     tile.lastTouch = tick;
     return true;
@@ -147,7 +178,10 @@ function update() {
     tick++;
     game.physics.arcade.collide(player.sprite, layer);
     var state = player.updateLocal(cursors, now);
-    if (state) socket.emit('update_moves', state);
+    if (state) {
+        player.lastSent = state;
+        send('update_moves', state);
+    }
     for (var id in players) {
         if (players[id] !== player) players[id].updateRemote(now);
     }

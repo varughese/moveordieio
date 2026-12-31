@@ -1,28 +1,130 @@
 <!DOCTYPE html>
-<html>
-    <head>
-        <meta charset="utf-8">
-        <title>MoveOrDieIO</title>
-        <link rel="icon" href="assets/star.png">
-        <style>
-            body, html {
-                padding: 0px;
-                margin: 0;
-            }
-        </style>
-    </head>
-    <body>
-        <script src="/socket.io/socket.io.js"></script>
-        <script src="lib/phaser.js"></script>
-        <script src="movement.js"></script>
-        <script src="player.js"></script>
-        <script src="app.js"></script>
-        <script>
-            if (new URLSearchParams(location.search).has('livereload')) {
-                var reload = document.createElement('script');
-                reload.src = '//' + location.hostname + ':35729/livereload.js?snipver=1';
-                document.head.appendChild(reload);
-            }
-        </script>
-    </body>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>MoveOrDieIO</title>
+    <link rel="icon" href="assets/star.png">
+    <link rel="stylesheet" href="inspector.css">
+</head>
+<body>
+    <header>
+        <h1>
+            <svg viewBox="0 0 28 28" aria-hidden="true"><path d="M2 14h5l4-10 6 20 4-10h5"/></svg>
+            Network inspector
+        </h1>
+        <span id="connection">Connecting</span>
+        <div id="vitals">
+            <span><b id="fps">—</b> FPS</span>
+            <span><b id="rtt">—</b> RTT</span>
+            <span id="simulation" hidden></span>
+        </div>
+        <button id="pause" title="Pause capture while the game continues (P)">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 5v10M13 5v10"/></svg>
+            <span>Pause</span>
+        </button>
+        <button id="close" title="Close inspector (D)" aria-label="Close inspector">
+            <kbd>D</kbd><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 5l10 10M15 5L5 15"/></svg>
+        </button>
+    </header>
+
+    <main id="arena" aria-label="Game"></main>
+
+    <aside>
+        <section id="traffic">
+            <div class="heading">
+                <h2>Game traffic</h2><small>Last 15 s</small>
+            </div>
+            <div id="rates">
+                <div class="in"><span>↓ Incoming</span><p><b id="in-rate">0</b> msg/s</p><small id="in-size"></small></div>
+                <div class="out"><span>↑ Outgoing</span><p><b id="out-rate">0</b> msg/s</p><small id="out-size"></small></div>
+            </div>
+            <svg id="chart" viewBox="0 0 600 100" preserveAspectRatio="none" role="img" aria-label="Incoming messages above the line, outgoing below">
+                <path d="M0 50H600" stroke="currentColor"/>
+                <path id="in-bars" class="in" stroke="currentColor"/>
+                <path id="out-bars" class="out" stroke="currentColor"/>
+            </svg>
+        </section>
+
+        <section id="state">
+            <div class="heading">
+                <h2>Player state</h2>
+                <label id="picker"><i></i><select id="player-select" aria-label="Inspect player"></select></label>
+            </div>
+            <div id="comparison">
+                <table>
+                    <thead>
+                        <tr><th>Field</th>
+                            <th><button id="client-json" title="Inspect client JSON">Client <code>{ }</code></button></th>
+                            <th><button id="server-json" title="Inspect server JSON">Server <code>{ }</code></button></th>
+                        </tr>
+                    </thead>
+                    <tbody id="fields"></tbody>
+                </table>
+                <div id="local-info">
+                    <span>Local input</span>
+                    <kbd id="left">←</kbd><kbd id="up">↑</kbd><kbd id="down">↓</kbd><kbd id="right">→</kbd>
+                </div>
+                <div id="remote-info" hidden></div>
+                <p id="explanation"></p>
+            </div>
+            <p id="no-player">Waiting for a player…</p>
+        </section>
+    </aside>
+
+    <section id="stream">
+        <div class="heading">
+            <h2>Event stream</h2>
+            <div id="directions" role="group" aria-label="Filter by direction">
+                <button data-flow="all" aria-pressed="true">All</button>
+                <button data-flow="in" class="in" aria-pressed="false">↓ In</button>
+                <button data-flow="out" class="out" aria-pressed="false">↑ Out</button>
+            </div>
+            <select id="kind" aria-label="Filter by event">
+                <option value="game">Game events</option>
+                <option value="update_moves">Movement</option>
+                <option value="paint">Paint</option>
+                <option value="room">Room</option>
+                <option value="debug_snapshot">Inspector</option>
+                <option value="all">All events</option>
+            </select>
+            <button id="export" title="Download filtered events as JSON" aria-label="Download filtered events">
+                <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2v10M6 8l4 4 4-4M3 13v4h14v-4"/></svg>
+            </button>
+            <button id="clear" title="Clear event stream" aria-label="Clear event stream">
+                <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5h14M8 5V2h4v3M5 5l1 12h8l1-12M9 8v6M11 8v6"/></svg>
+            </button>
+        </div>
+        <div class="event columns">
+            <span>Time</span><span>Flow</span><span>Event</span><span>Payload</span>
+            <span title="JSON payload size before framing or compression">Size</span><span></span>
+        </div>
+        <div id="log" tabindex="0" aria-label="Recent events, newest first"></div>
+    </section>
+
+    <dialog id="detail" aria-labelledby="detail-title">
+        <div class="heading">
+            <h2 id="detail-title"></h2>
+            <button id="copy">Copy JSON</button>
+            <button id="dismiss" aria-label="Close details">
+                <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 5l10 10M15 5L5 15"/></svg>
+            </button>
+        </div>
+        <p id="detail-note"></p>
+        <pre tabindex="0"></pre>
+    </dialog>
+    <script src="/socket.io/socket.io.js"></script>
+    <script src="lib/phaser.js"></script>
+    <script src="movement.js"></script>
+    <script src="player.js"></script>
+    <script src="inspector.js"></script>
+    <script src="app.js"></script>
+    <script>
+        if (new URLSearchParams(location.search).has('livereload')) {
+            var reload = document.createElement('script');
+            reload.src = '//' + location.hostname + ':35729/livereload.js?snipver=1';
+            document.head.appendChild(reload);
+        }
+    </script>
+</body>
 </html>

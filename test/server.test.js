@@ -40,6 +40,20 @@ test('multiplayer relay, shared board, late join and slot reuse', { timeout: 500
     // Acknowledge only after the server has handled the previous events.
     await new Promise(resolve => a.emit('latency_check', resolve));
 
+    // A snapshot is private to the requester and contains persisted fields
+    // only, including the latest accepted position after rejecting a stale one.
+    let leaked = false;
+    b.on('debug_snapshot', () => { leaked = true; });
+    const snapshot = once(a, 'debug_snapshot');
+    a.emit('debug_snapshot', 42);
+    const [stored] = await snapshot;
+    assert.equal(stored.request, 42);
+    assert.deepEqual(stored.players[a.id], { id: a.id, color: 'blue', x: 325, y: 262, t: 200 });
+    assert.deepEqual(stored.tiles, { 0: 'blue' });
+    assert.equal(stored.score, 1);
+    await new Promise(resolve => b.emit('latency_check', resolve));
+    assert.equal(leaked, false);
+
     const c = join();
     const board = once(c, 'board');
     const roster = once(c, 'new_player');
