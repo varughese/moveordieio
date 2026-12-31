@@ -6,10 +6,17 @@
     <title>coolmatgames</title>
     <link rel="icon" href="data:,">
     <style>
-        body { margin: 2em 1.5em; font: 16px/1.5 monospace; }
-        h1 { font: bold 1em/1.2 monospace; margin: 0 0 1.5em; }
-        h1::after { content: "============"; display: block; }
-        a { margin-right: 2ch; }
+        body {
+            max-width: 32rem;
+            margin: clamp(2rem, 10vh, 6rem) auto;
+            padding: 0 1.5rem;
+            font: 1.25rem/1.5 system-ui, sans-serif;
+            color: #191c24;
+        }
+        h1 { margin: 0 0 1.5rem; font-size: 2rem; letter-spacing: -0.04em; }
+        ul { margin: 0; padding: 0; list-style: none; }
+        a { display: inline-block; padding: 0.5rem 0; color: #2453c5; text-underline-offset: 0.2em; }
+        a:hover { text-decoration-thickness: 2px; }
         @media (prefers-color-scheme: dark) {
             body { background: #111; color: #eee; }
             a { color: #8ab4ff; }
@@ -20,7 +27,10 @@
 <body>
     <h1>coolmatgames</h1>
     <nav aria-label="Games">
-        <a href="/tiles/">/tiles</a>Tile Rush (1–4 players)
+        <ul>
+            <li><a href="/tiles/">Tile Rush</a></li>
+            <li><a href="https://crate-rush.matvarughese3.workers.dev/">Crate Rush</a></li>
+        </ul>
     </nav>
 </body>
 </html>

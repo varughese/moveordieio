@@ -123,7 +123,9 @@ When armed, the bot checks its aim every 240 ms. It looks for a clear horizontal
 
 Cloudflare Workers Builds watches `master` in `varughese/moveordieio`. Each push to that branch runs `npm test` before `npx wrangler deploy`. Preview builds are disabled.
 
-[coolmatgames](https://games.matv.fun/) lists [Tile Rush](https://games.matv.fun/tiles/). Add `?debug` for the [live inspector](https://games.matv.fun/tiles/?debug). The Worker serves the homepage from [public/coolmatgames.html](public/coolmatgames.html). The game uses relative asset and WebSocket URLs under `/tiles/`. The [workers.dev address](https://moveordieio.matvarughese3.workers.dev/) still serves the game at its root and shares the same lobbies. Locally, use `/coolmatgames` for the index and `/tiles/` for the game.
+[coolmatgames](https://games.matv.fun/) links to [Tile Rush](https://games.matv.fun/tiles/) and [Crate Rush](https://crate-rush.matvarughese3.workers.dev/). The Worker serves the homepage from [public/coolmatgames.html](public/coolmatgames.html).
+
+Tile Rush uses relative asset and WebSocket URLs under `/tiles/`. Add `?debug` for the [live inspector](https://games.matv.fun/tiles/?debug). The [workers.dev address](https://moveordieio.matvarughese3.workers.dev/) still serves the game at its root and shares the same lobbies. Locally, use `/coolmatgames` for the index and `/tiles/` for the game.
 
 [wrangler.jsonc](wrangler.jsonc) routes `games.matv.fun/*` to the Worker and binds `LOBBIES` to the SQLite-backed `GameLobby` class. Keep the proxied `games` AAAA record pointing to the reserved address `100::`. The Worker handles these requests without contacting an origin server. Keep existing migration tags when adding future migrations.
 

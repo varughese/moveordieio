@@ -2,11 +2,16 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const setup = require('../test-support/worker');
 
-test('the games index links to a self-contained /tiles/ game with shared lobbies', { timeout: 20000 }, async t => {
-    const { connect, fetch } = await setup(t);
+test('the games index links to each game by title', { timeout: 20000 }, async t => {
+    const { fetch } = await setup(t);
     const index = await (await fetch('/coolmatgames')).text();
     assert.match(index, /<h1>coolmatgames<\/h1>/);
-    assert.match(index, /href="\/tiles\/"/);
+    assert.ok(index.includes('<a href="/tiles/">Tile Rush</a>'));
+    assert.ok(index.includes('<a href="https://crate-rush.matvarughese3.workers.dev/">Crate Rush</a>'));
+});
+
+test('the /tiles/ game is self-contained and shares lobbies', { timeout: 20000 }, async t => {
+    const { connect, fetch } = await setup(t);
     const redirect = await fetch('/tiles?room=ABC234&debug=1', { redirect: 'manual' });
     assert.equal(redirect.status, 307);
     assert.ok(redirect.headers.get('location').endsWith('/tiles/?room=ABC234&debug=1'));
