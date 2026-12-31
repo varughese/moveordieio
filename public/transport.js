@@ -40,7 +40,7 @@ class GameConnection {
         if (this.pending) return;
         clearTimeout(this.retry);
         this.retry = null;
-        const url = new URL('/ws', location.href);
+        const url = new URL('ws', location.href);
         url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
         if (code !== null) url.searchParams.set('room', code);
         const ws = this.pending = new WebSocket(url);

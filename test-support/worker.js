@@ -31,8 +31,8 @@ module.exports = async function setup(t) {
         await stop();
         await rm(store, { recursive: true, force: true });
     });
-    function connect(code, token, name) {
-        const url = new URL('ws://' + worker.address + ':' + worker.port + '/ws');
+    function connect(code, token, name, path = '/ws') {
+        const url = new URL('ws://' + worker.address + ':' + worker.port + path);
         if (code) url.searchParams.set('room', code);
         const socket = new WebSocket(url);
         const messages = new EventEmitter();
@@ -49,5 +49,5 @@ module.exports = async function setup(t) {
     }
 
     await boot();
-    return { boot, stop, connect, fetch: path => worker.fetch(path) };
+    return { boot, stop, connect, fetch: (path, init) => worker.fetch(path, init) };
 };

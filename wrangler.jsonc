@@ -4,9 +4,13 @@
   "main": "cloudflare/worker.js",
   "compatibility_date": "2026-05-01",
   "workers_dev": true,
+  "routes": [
+    { "pattern": "games.matv.fun/*", "zone_name": "matv.fun" }
+  ],
   "assets": {
     "directory": "./public",
-    "run_worker_first": ["/ws"]
+    "binding": "ASSETS",
+    "run_worker_first": ["/", "/tiles", "/tiles/*", "/ws"]
   },
   "durable_objects": {
     "bindings": [

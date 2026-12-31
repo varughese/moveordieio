@@ -4,7 +4,7 @@ Touch tiles to claim them. Own the most when time runs out to win. Play solo, in
 
 ## Play with friends
 
-1. Open [Tile Rush](https://moveordieio.matvarughese3.workers.dev/) to create a lobby. The host has a crown and can add bots. Leave one open slot per friend.
+1. Open [Tile Rush](https://games.matv.fun/tiles/) to create a lobby. The host has a crown and can add bots. Leave one open slot per friend.
 2. Click the six-character **Code** to copy it or choose **Copy link** to share a direct invite. The invite omits your debugging and lag settings.
 3. Friends can open that link or choose **Join by code** in their own lobby. Codes ignore case. A full lobby or a typo leaves the current seat intact. To leave, select **Create a new lobby** in the join dialog or use the round menu.
 4. Open **Chat** or press **T** to type, **Enter** to send and **Esc** to close. During a match the clock keeps running. Chat is shared with everyone in the lobby, including late arrivals. The server keeps up to 40 messages per lobby and clears them when the last person leaves. Messages are limited to 200 characters and five per five seconds per connection.
@@ -100,9 +100,28 @@ Incoming events are logged before any simulated delay. Use the remote player's b
 - [public/transport.js](public/transport.js) connects with a native WebSocket. A private resume token in the tab’s session storage restores a disconnected seat for 15 seconds. Explicitly leaving frees the seat and its tiles immediately. When the host leaves, another human takes over. When the last human leaves, the match and chat reset. The empty code expires 60 seconds later.
 - [public/art.js](public/art.js) draws the pixel art and sprite sheets. [public/ui.js](public/ui.js) handles the lobby, tutorial, scoreboard and results. The locally bundled Outfit font uses the [SIL Open Font License](public/assets/fonts/OFL.txt).
 
+## How a bot chooses a move
+
+Each [bot](public/bot.js) uses a greedy heuristic. It scores exposed platform tops, walls and ceiling tiles and heads for the highest-scoring target. It skips tiles the team already owns, tiles it is still touching and targets on cooldown.
+
+```text
+score = 90 if stealing from a rival, otherwise 0
+      - horizontal distance in pixels
+      - 1.3 × vertical distance in pixels
+      - 1200 if the climb is over 190 pixels
+      - 250 for a wall or ceiling
+      + a random value from 0 to just under 85
+```
+
+The bot can use a lower platform as a waypoint and steers around overhangs before jumping. It estimates its stopping distance from its velocity so it knows when to release the movement key. It tries a tile for 2.3 seconds and then avoids it for four seconds if stuck. An eligible pickup gets priority for 3.1 seconds.
+
+When armed, the bot checks its aim every 240 ms. It looks for a clear horizontal shot at an unfrozen, unshielded rival or at least two nearby tiles its team could gain with a paint bomb. The server resolves the shot and applies the same scoring rules as for humans.
+
 ## Cloudflare deployment
 
-[Play on Cloudflare](https://moveordieio.matvarughese3.workers.dev/) or [open the live inspector](https://moveordieio.matvarughese3.workers.dev/?debug). The Worker serves both `public/` and multiplayer. [wrangler.jsonc](wrangler.jsonc) binds `LOBBIES` to the SQLite-backed `GameLobby` class. Keep existing migration tags when adding future migrations.
+[coolmatgames](https://games.matv.fun/) lists [Tile Rush](https://games.matv.fun/tiles/) and its [live inspector](https://games.matv.fun/tiles/?debug) is available with `?debug`. The Worker handles `games.matv.fun/*`. Its homepage is [public/coolmatgames.html](public/coolmatgames.html). The game uses relative asset and WebSocket URLs under `/tiles/`. The [workers.dev address](https://moveordieio.matvarughese3.workers.dev/) still serves the game at its root and shares the same lobbies. Locally, use `/coolmatgames` for the index and `/tiles/` for the game.
+
+[wrangler.jsonc](wrangler.jsonc) binds `LOBBIES` to the SQLite-backed `GameLobby` class. Keep existing migration tags when adding future migrations.
 
 To deploy manually from a clean checkout, use Node.js 22 and run
 

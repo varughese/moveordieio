@@ -26,6 +26,20 @@ function reject(event) {
 export default {
     async fetch(request, env) {
         const url = new URL(request.url);
+        // Keep the original workers.dev links playable. Only the games
+        // domain has a directory at its root. Both URLs share lobby codes.
+        if (url.pathname === '/tiles' || url.pathname === '/tiles/index.html') {
+            url.pathname = '/tiles/';
+            return Response.redirect(url, 307);
+        }
+        if (url.pathname === '/') {
+            if (url.hostname === 'games.matv.fun') url.pathname = '/coolmatgames';
+            return env.ASSETS.fetch(new Request(url, request));
+        }
+        if (url.pathname.startsWith('/tiles/')) {
+            url.pathname = url.pathname.slice('/tiles'.length);
+            if (url.pathname !== '/ws') return env.ASSETS.fetch(new Request(url, request));
+        }
         if (url.pathname !== '/ws') return new Response('Not found', { status: 404 });
         if (request.headers.get('Upgrade')?.toLowerCase() !== 'websocket') {
             return new Response('WebSocket required', { status: 426 });

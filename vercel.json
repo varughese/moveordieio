@@ -5,7 +5,7 @@
   "redirects": [
     {
       "source": "/:path*",
-      "destination": "https://moveordieio.matvarughese3.workers.dev/:path*",
+      "destination": "https://games.matv.fun/tiles/:path*",
       "permanent": false
     }
   ]
