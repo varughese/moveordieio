@@ -24,6 +24,9 @@ function preload() {
 }
 
 function create() {
+    // Phaser 2.6 otherwise advances just 1/60 s per rendered frame. Let it
+    // catch up (at most three steps) so a 30 Hz screen doesn't halve speed.
+    game.forceSingleUpdate = false;
     game.physics.startSystem(Phaser.Physics.ARCADE);
     Art.load(game);
     GearArt.load(game);
@@ -53,6 +56,7 @@ function create() {
             chat.reset(next.code);
         }
         const reset = changed || next.map !== room.map || next.round !== room.round || next.phase === 'lobby';
+        if (next.phase === 'playing' && (reset || room.phase !== 'playing')) alignPhysicsClock();
         const handoff = room && room.host !== next.host;
         room = next;
         roundEnd = performance.now() + (room.deadline - room.now);
@@ -174,8 +178,16 @@ function resetTiles(tiles) {
     layer.dirty = true;
 }
 
+// Phaser 2.6 floors frame timestamps to integer milliseconds. Start each
+// round midway through a step so 16/17 ms frames don't alternate 0 and 2 steps.
+function alignPhysicsClock() {
+    game._deltaTime = 500 / game.time.desiredFps;
+    game._spiraling = 0;
+}
+
 function startTutorial() {
     if (!room || room.phase !== 'lobby') return;
+    alignPhysicsClock();
     clearPlayers();
     loadArena('classic');
     const data = { ...room.players[socket.id], team: null, x: 260, y: 140, score: 0 };
@@ -244,6 +256,7 @@ function touchTile(sprite, tile) {
 }
 
 function update() {
+    if (game.time.advancedTiming) inspector.step();
     if (!player) return;
     const now = performance.now();
     const serverTime = room.deadline - (roundEnd - now);
@@ -272,6 +285,7 @@ function update() {
         const drop = room.pickup;
         const eligible = drop && (!p.data.armed || !Powerups.items[drop.kind].weapon);
         const keys = p.bot ? p.bot.input(p.sprite.body, now, eligible ? drop : null) : ui.keys(cursors);
+        p.lastInput = keys;
         const jumping = keys.up.isDown && p.sprite.body.onFloor();
         if (!p.bot && jumping) ui.sound('jump');
         const state = p.updateLocal(keys, now, serverTime);
@@ -311,8 +325,8 @@ function readClientState() {
             entry.vx = p.sprite.body.velocity.x;
             entry.vy = p.sprite.body.velocity.y;
             entry.input = {};
-            const keys = p.bot ? p.bot.keys : ui.keys(cursors);
-            for (const key of ['left', 'up', 'down', 'right']) entry.input[key] = !!keys[key].isDown;
+            // Inspect the last simulated input without consuming a queued tap.
+            for (const key of ['left', 'up', 'down', 'right']) entry.input[key] = !!p.lastInput?.[key].isDown;
             entry.lastSent = last;
         } else {
             entry.vx = last?.vx;
@@ -327,5 +341,10 @@ function readClientState() {
 }
 
 function render() {
+    // In Phaser 2.6, a 1, 2, 3 step sequence can look like overload even
+    // at a steady 30 FPS. Keep the next frame if we're within the step cap.
+    if (game._spiraling > 1 && game.time.elapsed < 3000 / game.time.desiredFps) {
+        game._spiraling = 0;
+    }
     if (showPhysics && player) game.debug.bodyInfo(player.sprite, 140, 100);
 }

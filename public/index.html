@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <title>Tile Rush · MoveOrDie.io</title>
     <link rel="icon" href="assets/star.png">
     <link rel="stylesheet" href="inspector.css">
@@ -41,6 +41,8 @@
                 <symbol id="pencil-icon" viewBox="0 0 24 24"><path d="M4 16L17 3l4 4-13 13-5 1zM14 6l4 4"/></symbol>
                 <symbol id="play-icon" viewBox="0 0 24 24"><path fill="currentColor" d="M6 3l14 9-14 9z"/></symbol>
                 <symbol id="back-icon" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
+                <symbol id="move-icon" viewBox="0 0 24 24"><path d="M20 12H4m8-8-8 8 8 8"/></symbol>
+                <symbol id="drop-icon" viewBox="0 0 24 24"><path d="m4 5 8 6 8-6M4 13l8 6 8-6"/></symbol>
                 <symbol id="plus-icon" viewBox="0 0 24 24"><path d="M12 4v16M4 12h16"/></symbol>
                 <symbol id="copy-icon" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M15 4V3H3v12h1"/></symbol>
                 <symbol id="chat-icon" viewBox="0 0 24 24"><path d="M5 3h14q3 0 3 3v9q0 3-3 3H10l-6 4v-4q-2 0-2-3V6q0-3 3-3Z"/><path d="M7 9h10M7 13h6"/></symbol>
@@ -79,6 +81,7 @@
                 </div>
             </div>
             <div class="controls">
+                <span class="touch-tip">Drag on the left to run. Hold Jump to leap.</span>
                 <span><kbd>←</kbd><kbd>→</kbd> Move</span>
                 <span><kbd>↑</kbd> Jump</span>
                 <span><kbd>↓</kbd> Fast fall</span>
@@ -97,12 +100,19 @@
         </div>
         <div id="match-tools">
             <span id="effects" hidden></span>
-            <button id="fire" hidden><span id="held"></span><span id="fire-name">Fire</span><kbd>Space</kbd></button>
+            <button id="fire" hidden><span id="held"></span><span class="fire-action">Shoot</span><span id="fire-name">Fire</span><kbd>Space</kbd></button>
             <button id="menu" aria-label="Game menu" title="Game menu (Esc)">☰</button>
         </div>
-        <div id="touch-controls">
-            <button data-key="left" aria-label="Left">←</button><button data-key="right" aria-label="Right">→</button>
-            <button data-key="down" aria-label="Fall">↓</button><button data-key="up" aria-label="Jump">↑</button>
+        <div id="touch-controls" role="group" aria-label="Game controls">
+            <div id="move-zone" role="group" aria-label="Drag left or right to run, down to fall faster">
+                <div id="stick" aria-hidden="true">
+                    <svg><use href="#move-icon"/></svg>
+                    <svg><use href="#move-icon"/></svg>
+                    <svg><use href="#drop-icon"/></svg>
+                    <span id="thumb"></span>
+                </div>
+            </div>
+            <button id="jump"><svg><use href="#move-icon"/></svg>Jump</button>
         </div>
         <div id="finish" class="veil">
             <div class="sheet">
@@ -145,7 +155,7 @@
             <div id="options" hidden></div>
             <div id="guide" hidden>
                 <p>Touch a tile to turn it your color. Stealing a tile takes a point from its previous owner. Whoever owns the most tiles at the buzzer wins.</p>
-                <p>Use ← and → to move, hold ↑ for a higher jump and press ↓ to drop faster. Push away from a wall to kick off it.</p>
+                <p id="move-guide">Use ← and → to move, hold ↑ for a higher jump and press ↓ to drop faster. Push away from a wall to kick off it.</p>
                 <p id="mode-guide"></p>
                 <div id="gun-guide">
                     <p>Run through an item to collect it. Press Space or tap your weapon to fire once. Boots and shields activate immediately.</p>
@@ -195,6 +205,7 @@
                     <kbd id="left">←</kbd><kbd id="up">↑</kbd><kbd id="down">↓</kbd><kbd id="right">→</kbd>
                 </div>
                 <div id="remote-info" hidden></div>
+                <p id="timing" title="Game steps per second and the slowest inspector round trip in the last 15 seconds"></p>
                 <p id="explanation"></p>
             </div>
             <p id="no-player">Waiting for a player…</p>
@@ -254,6 +265,7 @@
     <script src="teams.js"></script>
     <script src="bot.js"></script>
     <script src="chat.js"></script>
+    <script src="touch.js"></script>
     <script src="ui.js"></script>
     <script src="player.js"></script>
     <script src="inspector.js"></script>

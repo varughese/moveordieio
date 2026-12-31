@@ -2,6 +2,7 @@ function createUI(send, startTutorial, exitTutorial, fire, chat) {
     const $ = id => document.getElementById(id);
     const arena = $('arena');
     const modal = $('game-dialog');
+    const touch = createTouchControls(arena, fire);
     let match, me, host, lastSecond, lastPhase;
     const lengths = [30, 60, 90];
     Art.skyline($('scenery'));
@@ -68,6 +69,7 @@ function createUI(send, startTutorial, exitTutorial, fire, chat) {
     arena.addEventListener('pointerdown', unlock);
 
     function dialog(title, panel) {
+        touch.reset();
         chat.close();
         $('dialog-heading').textContent = title;
         for (const id of ['guide', 'rename-form', 'share-link', 'join-form', 'options']) $(id).hidden = id !== panel;
@@ -86,6 +88,7 @@ function createUI(send, startTutorial, exitTutorial, fire, chat) {
         modal.close();
     };
     $('menu').onclick = () => {
+        if (touch.enabled) $('move-guide').textContent = 'Touch anywhere on the left to place the joystick. Drag sideways to run or down to fall faster. Hold Jump to leap higher. Push away from a wall to kick off it.';
         $('end-game').hidden = !host;
         $('end-game').textContent = 'End round for everyone';
         dialog('Round menu', 'guide');
@@ -256,7 +259,6 @@ function createUI(send, startTutorial, exitTutorial, fire, chat) {
     $('shorter').onclick = () => changeTime(-1);
     $('longer').onclick = () => changeTime(1);
     $('weapons').onclick = () => send('weapons', !match.weapons);
-    $('fire').onclick = fire;
     let held, effectsLabel;
     function showFire(visible) {
         if ($('fire').hidden === visible) $('fire').hidden = !visible;
@@ -268,6 +270,7 @@ function createUI(send, startTutorial, exitTutorial, fire, chat) {
             held = data.weapon;
             $('held').replaceChildren(GearArt.icon(held));
             $('fire-name').textContent = Powerups.items[held].name;
+            $('fire').setAttribute('aria-label', 'Shoot ' + Powerups.items[held].name);
         }
         const labels = [];
         for (const [key, label] of [['frozen', 'Frozen'], ['slow', 'Goo'], ['speed', 'Turbo'], ['shield', 'Shield']]) {
@@ -387,7 +390,10 @@ function createUI(send, startTutorial, exitTutorial, fire, chat) {
             effectsLabel = '';
         }
         const prev = arena.dataset.phase;
-        if (prev !== match.phase) modal.close();
+        if (prev !== match.phase) {
+            touch.reset();
+            modal.close();
+        }
         if (prev !== match.phase && match.phase === 'countdown') chat.close();
         $('game-code').textContent = match.code;
         arena.dataset.phase = match.phase;
@@ -406,6 +412,7 @@ function createUI(send, startTutorial, exitTutorial, fire, chat) {
 
     function lesson(progress, p) {
         if (arena.dataset.phase !== 'tutorial') {
+            touch.reset();
             chat.close();
             arena.dataset.phase = 'tutorial';
             $('lesson').hidden = false;
@@ -416,25 +423,20 @@ function createUI(send, startTutorial, exitTutorial, fire, chat) {
         $('clock').querySelector('span').textContent = Math.min(6, p.score) + '/6';
         $('step').textContent = step === 3 ? 'Well done!' : 'Tutorial ' + (step + 1) + '/3';
         $('instruction').textContent = [
-            'Use ← and → to move. Touch a rival’s tile to steal it and take their point.',
-            'Hold ↑ to jump higher. Walls and the undersides of platforms count too.',
+            touch.enabled ? 'Drag anywhere on the left to run.' :
+                'Use ← and → to move. Touch a rival’s tile to steal it and take their point.',
+            touch.enabled ? 'Hold Jump to leap higher. Drag down to fall fast.' :
+                'Hold ↑ to jump higher. Walls and the undersides of platforms count too.',
             'Turn 6 tiles your color. Each tile you own is worth one point.',
-            'Last touch wins each tile. Own the most when time runs out to win the round!'
+            touch.enabled ? 'Steal tiles by touching them. Own the most to win!' :
+                'Last touch wins each tile. Own the most when time runs out to win the round!'
         ][step];
         score(p);
     }
 
-    const touch = new Set();
     const input = { left: {}, right: {}, down: {}, up: {} };
-    document.querySelectorAll('#touch-controls button').forEach(button => {
-        button.onpointerdown = event => {
-            button.setPointerCapture(event.pointerId);
-            touch.add(button.dataset.key);
-        };
-        button.onlostpointercapture = () => touch.delete(button.dataset.key);
-    });
     function keys(cursors) {
-        for (const key in input) input[key].isDown = !modal.open && !chat.typing() && (cursors[key].isDown || touch.has(key));
+        for (const key in input) input[key].isDown = !modal.open && !chat.typing() && (touch.read(key) || cursors[key].isDown);
         return input;
     }
     window.addEventListener('keydown', e => {
@@ -450,6 +452,7 @@ function createUI(send, startTutorial, exitTutorial, fire, chat) {
         if (e.key === 'Enter' && host && e.target === document.body && ['lobby', 'results'].includes(phase)) send('start');
     });
     function status(text, retry) {
+        touch.reset();
         modal.close();
         arena.dataset.phase = 'connecting';
         $('status-label').textContent = text;

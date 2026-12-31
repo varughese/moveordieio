@@ -90,6 +90,7 @@ td.diff { color: #ffce89; }
 #local-info span { margin-right: auto; }
 #local-info kbd { font-size: 15px; padding: 4px 7px; color: #dae5f3; }
 #local-info kbd.pressed { background: var(--in); color: var(--base); }
+#timing { margin-top: 14px; font: 12px/1.5 var(--mono); color: var(--in); }
 #explanation, #no-player, #detail-note { margin: 14px 0 0; color: var(--muted); font-size: 12px; line-height: 1.55; }
 
 #stream { grid-area: log; display: flex; flex-direction: column; min-width: 0; min-height: 0; border-top: 1px solid var(--edge); }
