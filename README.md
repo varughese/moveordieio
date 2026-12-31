@@ -119,7 +119,9 @@ When armed, the bot checks its aim every 240 ms. It looks for a clear horizontal
 
 ## Cloudflare deployment
 
-[coolmatgames](https://games.matv.fun/) lists [Tile Rush](https://games.matv.fun/tiles/) and its [live inspector](https://games.matv.fun/tiles/?debug) is available with `?debug`. The Worker handles `games.matv.fun/*`. Its homepage is [public/coolmatgames.html](public/coolmatgames.html). The game uses relative asset and WebSocket URLs under `/tiles/`. The [workers.dev address](https://moveordieio.matvarughese3.workers.dev/) still serves the game at its root and shares the same lobbies. Locally, use `/coolmatgames` for the index and `/tiles/` for the game.
+Cloudflare Workers Builds watches `master` in `varughese/moveordieio`. Each push to that branch runs `npm test` before `npx wrangler deploy`. Preview builds are disabled.
+
+[coolmatgames](https://games.matv.fun/) lists [Tile Rush](https://games.matv.fun/tiles/). Add `?debug` for the [live inspector](https://games.matv.fun/tiles/?debug). The Worker serves the homepage from [public/coolmatgames.html](public/coolmatgames.html). The game uses relative asset and WebSocket URLs under `/tiles/`. The [workers.dev address](https://moveordieio.matvarughese3.workers.dev/) still serves the game at its root and shares the same lobbies. Locally, use `/coolmatgames` for the index and `/tiles/` for the game.
 
 [wrangler.jsonc](wrangler.jsonc) binds `LOBBIES` to the SQLite-backed `GameLobby` class. Keep existing migration tags when adding future migrations.
 
@@ -132,6 +134,12 @@ npx wrangler login
 npm run deploy
 ```
 
-[vercel.json](vercel.json) sets a temporary redirect from the old Vercel site to Cloudflare. Old in-memory Vercel games cannot transfer. Reload the game and share a fresh code after the migration.
+The previous Vercel address forwards to the game through its last deployment. The Vercel project is disconnected from GitHub. Old in-memory games cannot transfer. Reload the game and share a fresh code after the migration.
 
 To investigate lag, compare both players' FPS and RTT in the live inspector without simulated delay. If FPS is stable and RTT spikes, check the network path and server load.
+
+## Adding another game
+
+1. Deploy the new game as a separate Worker. It can live in its own repository. For a game called Snake, serve its entry point at `/snake/` and keep asset and socket URLs relative to that directory.
+2. In the new Worker's Wrangler configuration, add [routes](https://developers.cloudflare.com/workers/configuration/routing/routes/) for `games.matv.fun/snake` and `games.matv.fun/snake/*` in the `matv.fun` zone. Redirect the bare path to the trailing-slash URL. Use the trailing-slash form for invites with query strings.
+3. Add a link to `/snake/` in [public/coolmatgames.html](public/coolmatgames.html). Check the homepage, both games and an invite before sharing.

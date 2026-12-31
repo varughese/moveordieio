@@ -45,7 +45,7 @@ export default {
             return new Response('WebSocket required', { status: 426 });
         }
         const origin = request.headers.get('Origin');
-        if (origin && origin !== url.origin && origin !== 'https://moveordieio.vercel.app') {
+        if (origin && origin !== url.origin) {
             return new Response('Origin denied', { status: 403 });
         }
 
