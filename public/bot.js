@@ -7,6 +7,7 @@ class Bot {
         this.keys = { left: {}, right: {}, up: {}, down: {} };
         this.targets = [];
         const rows = layer.layer.data;
+        this.solid = (x, y) => rows[y]?.[x]?.index > 0;
         rows.forEach((row, y) => {
             let platform;
             row.forEach((tile, x) => {
@@ -30,6 +31,7 @@ class Bot {
         this.jumpUntil = 0;
         this.retryAt = 0;
         this.cooldowns = new Map();
+        this.nextAim = 0;
     }
 
     choose(x, y, now) {
@@ -68,7 +70,22 @@ class Bot {
         return waypoint;
     }
 
-    input(body, now) {
+    aim(self, players, now) {
+        if (now < this.nextAim) return false;
+        this.nextAim = now + 240;
+        const positions = Object.values(players).map(p => ({ id: p.data.id, x: p.sprite.x, y: p.sprite.y }));
+        const origin = positions.find(p => p.id === self.data.id);
+        for (const direction of [self.facing, -self.facing]) {
+            const beam = FreezeGun.trace(origin, direction, positions, this.solid);
+            if (beam.hit && !players[beam.hit].frozen) {
+                self.facing = direction;
+                return true;
+            }
+        }
+        return false;
+    }
+
+    input(body, now, pickup) {
         const x = body.x + body.width / 2;
         const y = body.bottom;
         const floor = body.onFloor();
@@ -77,7 +94,18 @@ class Bot {
             this.cooldowns.set(this.goal, now + 4000);
             this.goal = null;
         }
-        if (!this.goal || this.goal.tile.index === this.ownTile || this.contacts.has(this.goal.tile)) this.choose(x, y, now);
+        if (this.pickup !== pickup) {
+            this.pickup = pickup;
+            this.drop = pickup && this.targets.find(n => n.platform && n.x === pickup.x && n.y === pickup.y + 30);
+            if (this.drop && (this.cooldowns.get(this.drop) || 0) <= now) {
+                this.goal = this.drop;
+                this.waypoint = null;
+                this.retryAt = now + 3100;
+            }
+        }
+        if (!this.goal || (this.goal !== this.drop && (this.goal.tile.index === this.ownTile || this.contacts.has(this.goal.tile)))) {
+            this.choose(x, y, now);
+        }
         if (floor && this.goal) {
             this.waypoint = y - this.goal.y > 190 ? this.nextPlatform(x, y) : null;
         }

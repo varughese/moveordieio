@@ -6,10 +6,16 @@ Touch tiles to claim them. Own the most when time runs out to win. Play solo, in
 
 1. Open **Tutorial** from the lobby to try moving, jumping and touching six different tiles. Practice stays in your browser. You can return to the lobby anytime, and a host starting a round brings everyone into the game.
 2. Click your name to edit it. **Invite friends** copies the link to the shared lobby. Each browser window uses one of four slots. The crown identifies the host.
-3. The host can add or remove bots, choose a 30-, 60- or 90-second timer and press **Start round**. The three-second countdown gives everyone time to get ready.
+3. The host can add or remove bots, choose a 30-, 60- or 90-second timer, toggle **Weapons** and press **Start round**. The three-second countdown gives everyone time to get ready.
 4. Use **←** and **→** to run. Hold **↑** for a higher jump, push away from a wall to kick off it and press **↓** to fall faster. Touch screens have on-screen controls.
 5. The last player to touch a tile owns it, including walls and platform undersides. Each tile in your color is worth one point. Stealing a tile subtracts a point from the previous owner. Step away and touch it again to take it back.
 6. The highest score wins. Tied players share the same rank. The host can choose **Rematch** or **Lobby**. During play, **Esc** opens the menu without pausing the clock.
+
+## Freeze guns
+
+Weapons start off. When enabled, the first freeze gun appears two seconds into a round. A new gun appears on a random platform every 6–10 seconds, replacing any unclaimed pickup.
+
+Run through a floating gun to collect it. Face left or right and press **Space** or tap **Fire**. You get one shot per pickup. The beam stops at the first solid tile or opponent. A hit freezes that player for two seconds, preventing movement, firing and tile captures. Bots can collect and use guns too.
 
 ## Run locally
 
@@ -47,9 +53,10 @@ To follow a jump across the network, open two windows and select the jumping pla
 
 | What to look at | How to read it |
 | --- | --- |
-| Client and Server | Click either column heading to inspect its JSON. The client shows displayed positions, local input, physics and remote movement buffers. The server keeps the roster, positions, timestamps, individual scores, tile masks, round phase and deadline. It forwards velocity and direction without storing them. |
+| Client and Server | Click either column heading to inspect its JSON. The client shows displayed positions, local input, physics and remote movement buffers. The server keeps the roster, positions, timestamps, individual scores, tile colors, weapon state, round phase and deadline. It forwards velocity and direction without storing them. |
 | Highlighted differences | The inspector requests a server sample roughly three times per second. The displayed client state changes between samples. Temporary differences are expected during motion. Check whether they persist after stopping. |
 | Game traffic | The 15-second chart shows incoming messages above the line and outgoing below. Rates cover the last complete second. Sizes measure JSON payload bytes before Socket.IO framing or compression. |
+| Weapons | View lobby settings, pickups, fire requests and hit results. The server resolves shots against the last accepted positions and sends the frozen player's position and thaw time. |
 | Event stream | The newest 300 events are kept locally. Filter by direction or event, click to inspect or copy a payload, or download the filtered events as JSON. Times are UTC. Select **Inspector** to see snapshot traffic, which is excluded from game rates. |
 
 Incoming events are logged before any simulated delay. Use the remote player's buffer and displayed position to see what has actually reached the game. An export may include connection IDs and game state.

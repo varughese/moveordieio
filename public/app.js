@@ -15,6 +15,7 @@ var lesson = null;
 var generation = 0;
 var roundEnd = 0;
 var full = false;
+var pickupSprite;
 
 function preload() {
     game.stage.disableVisibilityChange = true;
@@ -30,13 +31,17 @@ function create() {
     layer = map.createLayer('ground');
     map.setCollisionBetween(1, Art.tileColors.length);
     layer.resizeWorld();
+    pickupSprite = game.add.sprite(0, 0, 'pickup');
+    pickupSprite.anchor.set(.5);
+    pickupSprite.visible = false;
     map.setTileIndexCallback(Art.tileColors.map((_, i) => i + 1), touchTile, this);
     cursors = game.input.keyboard.createCursorKeys();
 
     // Direct WebSocket keeps the handshake on one Vercel instance.
     socket = io({ transports: ['websocket'] });
     inspector = createInspector(game, socket, { open: options.has('debug'), lag, jitter }, readClientState);
-    ui = createUI(send, startTutorial, exitTutorial);
+    ui = createUI(send, startTutorial, exitTutorial, () => fire(player));
+    socket.on('weapon', applyWeapon);
     socket.on('room', next => {
         const reset = !room || next.round !== room.round || next.phase === 'lobby';
         const handoff = room && room.host !== next.host;
@@ -61,7 +66,7 @@ function create() {
     });
     socket.on('update_moves', simulateLag(data => {
         const remote = players[data.id];
-        if (!lesson && remote && !remote.simulated && room.phase === 'playing' && data.state.round === room.round) {
+        if (!lesson && remote && !remote.simulated && !remote.frozen && room.phase === 'playing' && data.state.round === room.round) {
             remote.movement.push(data.state, performance.now());
         }
     }));
@@ -79,11 +84,47 @@ function create() {
     });
 }
 
+function fire(p) {
+    if (!p?.data.armed || p.frozen || lesson || room.phase !== 'playing') return;
+    send('fire', { round: room.round, direction: p.facing, bot: p.data.bot ? p.data.id : undefined });
+}
+
+function applyWeapon(event) {
+    if (!room || event.round !== room.round || room.phase !== 'playing') return;
+    if ('pickup' in event) room.pickup = event.pickup;
+    if (event.collected) {
+        players[event.collected].data.armed = true;
+        if (event.collected === socket.id) ui.sound('pickup');
+    }
+    if (!event.beam) return;
+    players[event.shooter].data.armed = false;
+    if (event.freeze) {
+        const target = players[event.freeze.id];
+        Object.assign(target.data, event.freeze);
+        if (target.simulated) resetTiles(room.tiles);
+    }
+    ui.sound('fire');
+    const { x, y, endX } = event.beam;
+    const ray = game.add.graphics(0, 0);
+    for (const [width, color, alpha] of [[23, 0x228cff, .4], [12, 0x49eaff, .9], [5, 0xffffff, 1]]) {
+        ray.lineStyle(width, color, alpha);
+        ray.moveTo(x, y);
+        ray.lineTo(endX, y);
+    }
+    for (let i = 0; i < 8; i++) {
+        ray.moveTo(endX, y);
+        ray.lineTo(endX + 25 * Math.cos(i * Math.PI / 4), y + 25 * Math.sin(i * Math.PI / 4));
+    }
+    game.add.tween(ray).to({ alpha: 0 }, 270, Phaser.Easing.Linear.None, true)
+        .onComplete.addOnce(() => ray.destroy());
+}
+
 function clearPlayers() {
     generation++;
     Object.values(players).forEach(p => p.sprite.destroy());
     players = {};
     player = null;
+    pickupSprite.visible = false;
 }
 
 function syncWorld(reset, handoff) {
@@ -102,11 +143,15 @@ function syncWorld(reset, handoff) {
         p.data = p.sprite.data = data;
         if (p.simulated) p.sprite.body.enable = room.phase === 'playing';
         if (room.phase === 'results') {
+            if (p.gun) p.gun.visible = false;
+            if (p.ice) p.ice.visible = false;
             p.sprite.position.set(data.x, data.y);
             p.animate(0);
         }
     });
     player = players[socket.id];
+    pickupSprite.visible = !!room.pickup;
+    if (room.phase !== 'playing') ui.showFire(false);
     resetTiles(room.tiles);
 }
 
@@ -191,15 +236,26 @@ function update() {
     if (!lesson) {
         if (room.deadline) ui.timer(Math.max(0, Math.ceil((roundEnd - now) / 1000)), room.phase);
         if (room.phase !== 'playing') return;
+        if (room.weapons) {
+            pickupSprite.visible = !!room.pickup;
+            if (room.pickup) {
+                pickupSprite.position.set(room.pickup.x, room.pickup.y + 5 * Math.sin(now / 180));
+                pickupSprite.angle = 7 * Math.sin(now / 300);
+            }
+            const serverTime = room.deadline - (roundEnd - now);
+            for (const p of Object.values(players)) p.updateGear(serverTime);
+            ui.showFire(player.data.armed && !player.frozen);
+        }
     }
     for (const p of Object.values(players)) {
+        if (p.frozen) continue;
         if (!p.simulated) {
             p.updateRemote(now);
             continue;
         }
         game.physics.arcade.collide(p.sprite, layer);
         p.releaseContacts();
-        const keys = p.bot ? p.bot.input(p.sprite.body, now) : ui.keys(cursors);
+        const keys = p.bot ? p.bot.input(p.sprite.body, now, p.data.armed ? null : room.pickup) : ui.keys(cursors);
         const jumping = keys.up.isDown && p.sprite.body.onFloor();
         if (!p.bot && jumping) ui.sound('jump');
         const state = p.updateLocal(keys, now);
@@ -216,18 +272,20 @@ function update() {
             p.lastSent = state;
             send('update_moves', state);
         }
+        if (p.bot && p.data.armed && p.bot.aim(p, players, now)) fire(p);
     }
 }
 
 // Keep inspector readings independent from the server's snapshot.
 function readClientState() {
-    const state = { players: {}, tiles: {}, phase: lesson ? 'tutorial' : room?.phase, round: room?.round };
+    const state = { players: {}, tiles: {}, phase: lesson ? 'tutorial' : room?.phase, round: room?.round,
+        weapons: room?.weapons, pickup: room?.pickup };
     for (const [id, p] of Object.entries(players)) {
         const samples = p.movement.samples;
         const last = p.simulated ? p.lastSent : samples[samples.length - 1];
         const { color, name, slot, score, bot } = p.data;
         const entry = state.players[id] = {
-            id, color, name, slot, score, bot, local: p === player,
+            id, color, name, slot, score, bot, local: p === player, armed: p.data.armed, frozenUntil: p.data.frozenUntil,
             x: p.sprite.x, y: p.sprite.y, direction: p.direction,
             t: last ? last.t : p.data.t
         };

@@ -3,6 +3,7 @@ function Player(game, data, local) {
     this.simulated = local;
     var sprite = this.sprite = game.add.sprite(data.x, data.y, data.color);
     sprite.data = data;
+    this.facing = data.x < game.width / 2 ? 1 : -1;
     sprite.animations.add('left', [0, 1, 2, 3], 10, true);
     sprite.animations.add('right', [5, 6, 7, 8], 10, true);
     this.animate(0);
@@ -42,6 +43,40 @@ Player.prototype.releaseContacts = function () {
     }
 };
 
+Player.prototype.updateGear = function (serverTime) {
+    const frozen = this.data.frozenUntil > serverTime;
+    if (frozen && !this.ice) {
+        this.ice = this.sprite.addChild(game.make.sprite(-6, -6, 'ice'));
+    }
+    if (this.ice) {
+        this.ice.visible = frozen;
+        const remaining = this.data.frozenUntil - serverTime;
+        this.ice.alpha = remaining < 500 ? .6 + .4 * Math.cos(remaining / 40) : 1;
+    }
+    if (frozen && !this.frozen) {
+        const { x, y } = this.data;
+        this.sprite.position.set(x, y);
+        this.animate(0);
+        if (this.simulated) {
+            this.sprite.body.reset(x, y);
+            this.movement = new MovementSender();
+        } else {
+            this.movement = new RemoteMovement();
+        }
+    }
+    this.frozen = frozen;
+    if (this.simulated) this.sprite.body.enable = !frozen;
+    if (this.data.armed && !this.gun) {
+        this.gun = this.sprite.addChild(game.make.sprite(0, 39, 'freeze-gun'));
+        this.gun.anchor.set(.5);
+    }
+    if (this.gun) {
+        this.gun.visible = this.data.armed && !frozen;
+        this.gun.x = 24 + this.facing * 22;
+        this.gun.scale.set(.62 * this.facing, .62);
+    }
+};
+
 Player.prototype.physicsInfo = {
     RIGHTWARD_ACC: 2100,
     LEFTWARD_ACC: -2100,
@@ -67,6 +102,7 @@ Player.prototype.physicsInfo = {
 Player.prototype.animate = function (direction) {
     if (direction === this.direction) return;
     this.direction = direction;
+    if (direction) this.facing = direction;
     if (direction) {
         this.sprite.animations.play(direction < 0 ? 'left' : 'right');
     } else {

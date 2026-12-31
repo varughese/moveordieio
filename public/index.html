@@ -42,6 +42,7 @@
                 <symbol id="play-icon" viewBox="0 0 24 24"><path fill="currentColor" d="M6 3l14 9-14 9z"/></symbol>
                 <symbol id="back-icon" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
                 <symbol id="plus-icon" viewBox="0 0 24 24"><path d="M12 4v16M4 12h16"/></symbol>
+                <symbol id="ice-icon" viewBox="0 0 24 24"><path d="M12 2v20M9 4l3 3 3-3M9 20l3-3 3 3M3 7l18 10M3 11l4-1-1-4M21 13l-4 1 1 4M3 17L21 7M6 18l1-4-4-1M18 6l-1 4 4 1"/></symbol>
             </defs>
         </svg>
         <canvas id="scenery" aria-hidden="true"></canvas>
@@ -64,6 +65,7 @@
                         <svg><use href="#time-icon"/></svg><span id="seconds"></span>
                         <button id="longer" aria-label="Longer round"><svg><use href="#back-icon"/></svg></button>
                     </div>
+                    <button id="weapons" aria-pressed="false" title="Spawn freeze guns on random platforms"><svg><use href="#ice-icon"/></svg>Weapons <span>Off</span></button>
                     <button class="primary" id="start"><svg><use href="#play-icon"/></svg>Start round</button>
                     <span id="waiting" hidden></span>
                 </div>
@@ -72,6 +74,7 @@
                 <span><kbd>←</kbd><kbd>→</kbd> Move</span>
                 <span><kbd>↑</kbd> Jump</span>
                 <span><kbd>↓</kbd> Fast fall</span>
+                <span id="fire-tip" hidden><kbd>Space</kbd> Freeze gun</span>
                 <span><kbd>D</kbd> Inspector</span>
             </div>
         </div>
@@ -85,6 +88,7 @@
             </div>
         </div>
         <div id="match-tools">
+            <button id="fire" hidden><svg><use href="#ice-icon"/></svg>Fire <kbd>Space</kbd></button>
             <button id="menu" aria-label="Game menu" title="Game menu (Esc)">☰</button>
         </div>
         <div id="touch-controls">
@@ -111,6 +115,7 @@
             <div id="guide" hidden>
                 <p>Touch a tile to turn it your color. Stealing a tile takes a point from its previous owner. Whoever owns the most tiles at the buzzer wins.</p>
                 <p>Use ← and → to move, hold ↑ for a higher jump and press ↓ to drop faster. Push away from a wall to kick off it.</p>
+                <p id="gun-guide">Run through a freeze gun to pick it up. Face left or right and press Space or tap Fire. One shot freezes the first opponent in its path for two seconds. Tiles block shots.</p>
                 <button id="audio-toggle"></button>
                 <button id="end-game" hidden>End round for everyone</button>
             </div>
@@ -172,6 +177,7 @@
                 <option value="game">Game events</option>
                 <option value="update_moves">Movement</option>
                 <option value="paint">Paint</option>
+                <option value="weapon">Weapons</option>
                 <option value="room">Room</option>
                 <option value="debug_snapshot">Inspector</option>
                 <option value="all">All events</option>
@@ -205,6 +211,7 @@
     <script src="lib/phaser.js"></script>
     <script src="movement.js"></script>
     <script src="art.js"></script>
+    <script src="freeze.js"></script>
     <script src="bot.js"></script>
     <script src="ui.js"></script>
     <script src="player.js"></script>

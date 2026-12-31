@@ -92,6 +92,13 @@
 #arena #duration button { padding: .3em; font-size: 1em; background: none; box-shadow: none; border: none; min-height: 0; }
 #arena #duration button:hover { background: #ffffff21; }
 #duration > svg { color: #bcb1ff; }
+#arena #weapons { min-height: 3.4em; font-size: clamp(14px, 1.5em, 24px); }
+#weapons span { font-size: .84em; padding: .25em .5em; background: #161341; color: #cfcaff; border-radius: .45em; }
+#arena #weapons[aria-pressed=true], #arena #fire {
+    color: #10144c; background: linear-gradient(#c7ffff, #4cd8ff); box-shadow: inset 0 -.2em #248cca, 0 .22em var(--navy);
+}
+#weapons[aria-pressed=true] span { color: #78faff; }
+#arena #weapons:disabled { cursor: default; transform: none; filter: none; }
 #longer svg { transform: rotate(180deg); }
 .controls { justify-content: center; gap: 2.6em; padding: 1em 0 1.45em; font-size: clamp(11px, 1.12em, 18px); color: #d6d3f4; }
 .controls kbd { margin-right: .36em; padding: .32em .44em; background: #322962; border: 1px solid #695994; color: #fff; font: 700 .97em/1 Outfit, sans-serif; }
@@ -122,7 +129,9 @@
 #arena #clock svg { width: .9em; color: #bbb4ff; }
 #clock.urgent { background: #ad2153; }
 #countdown { position: absolute; inset: 0; display: grid; place-items: center; background: #11092d52; font-size: 13em; font-weight: 900; color: #ffe149; -webkit-text-stroke: .045em #140b32; text-shadow: 0 .065em #130833; }
-#match-tools { position: absolute; right: .8em; bottom: .75em; font-size: var(--unit); }
+#match-tools { position: absolute; right: .8em; bottom: .75em; font-size: var(--unit); display: flex; gap: .7em; align-items: center; }
+#arena #fire { font-size: clamp(13px, 1.12em, 20px); }
+#fire kbd { background: #161341; color: white; font: inherit; font-size: .8em; padding: .28em .45em; border-radius: .35em; }
 #arena #menu { font-size: clamp(11px, 1em, 18px); }
 #touch-controls { display: none; }
 .veil { display: grid; place-items: center; background: #0e073a96; }
@@ -155,10 +164,13 @@
     #title-art { width: 50em; }
     .brand p { font-size: clamp(15px, 2.2em, 28px); }
     #arena .primary { font-size: clamp(16px, 2.5em, 34px); }
-    #arena #duration { font-size: clamp(14px, 1.8em, 24px); }
+    #arena #duration, #arena #weapons { font-size: clamp(14px, 1.8em, 24px); }
     .controls { gap: 1.2em; }
 }
 @container (max-width: 550px) {
+    #lobby .actions { display: grid; grid-template-columns: auto auto; }
+    #start, #arena #waiting { grid-column: 1/-1; justify-content: center; }
+    #lobby .controls { flex-wrap: wrap; }
     .controls span:last-child { display: none; }
     #arena .topbar { gap: 1em; }
     #arena .topbar button { font-size: 12px; }
@@ -169,7 +181,7 @@
     .topbar { padding: 6px 10px; }
     #arena .topbar button { font-size: 11px; }
     .slot .name { margin-top: .5em; }
-    #arena #duration { font-size: 12px; }
+    #arena #duration, #arena #weapons { font-size: 12px; }
     #arena .sheet { font-size: 12px; padding: 1em; }
 }
 @media (pointer:coarse) {
@@ -177,6 +189,8 @@
     #arena #touch-controls button { font-size: 21px; width: 54px; min-height: 54px; opacity: .82; touch-action: none; }
     #touch-controls button:nth-child(3) { margin-left: auto; }
     #match-tools { bottom: auto; top: 10px; right: 10px; }
+    #arena #fire { position: fixed; right: 12px; bottom: 78px; min-height: 46px; font-size: 17px; }
+    #fire kbd { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
     #arena * { animation: none !important; transition: none !important; }

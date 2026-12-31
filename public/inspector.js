@@ -34,6 +34,7 @@ class TrafficLog {
         return this.events.filter(event => {
             if (flow !== 'all' && flow !== event.flow) return false;
             if (kind === 'game') return event.name !== 'debug_snapshot';
+            if (kind === 'weapon') return ['weapon', 'weapons', 'fire'].includes(event.name);
             if (kind === 'room') return ['room', 'bot', 'rename', 'start', 'lobby', 'duration', 'game_full'].includes(event.name);
             return kind === 'all' || kind === event.name;
         });
@@ -74,7 +75,7 @@ function createInspector(game, socket, options, readClientState) {
     }
 
     // Observe messages at the Socket.IO boundary, before simulated movement delay.
-    ['room', 'game_full', 'paint', 'update_moves'].forEach(name => {
+    ['room', 'game_full', 'paint', 'update_moves', 'weapon'].forEach(name => {
         socket.on(name, data => capture('in', name, data));
     });
 
@@ -198,6 +199,9 @@ function createInspector(game, socket, options, readClientState) {
         start: 'The host requests a countdown.',
         lobby: 'The host returns everyone to the lobby.',
         bot: 'The host toggles a computer player in the selected slot.',
+        weapons: 'The host turns freeze gun drops on or off for the lobby.',
+        fire: 'The client sends a direction. The server checks ammunition and traces the shot.',
+        weapon: 'The server places and awards pickups. A hit includes a position and a thaw time on the server clock.',
         duration: 'The host selects the round length in seconds.',
         rename: 'The player updates their display name.',
         game_full: 'All four player slots are occupied.',
@@ -213,6 +217,11 @@ function createInspector(game, socket, options, readClientState) {
         }
         if (name === 'paint') return flow === 'out' ? 'tile ' + data.index :
             'tile ' + data.index + '   ' + data.color + '   score ' + data.score;
+        if (name === 'fire') return data.direction < 0 ? 'Fire left' : 'Fire right';
+        if (name === 'weapon') {
+            if (data.beam) return data.freeze ? 'Freeze hit' : 'Freeze shot';
+            return data.collected ? 'Gun collected' : 'Gun dropped';
+        }
         if (name === 'room' || (name === 'debug_snapshot' && flow === 'in')) {
             return data.phase + ' · ' + Object.values(data.players).map(p => p.name + ' ' + p.score).join(', ');
         }
