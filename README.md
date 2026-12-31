@@ -1,6 +1,15 @@
-# moveordieio
+# Tile Rush · MoveOrDie.io
 
-A four-player HTML5 platformer built with Phaser 2, Express and Socket.IO.
+Touch as many different tiles as you can before time runs out. Play solo, invite friends or race up to three computer opponents. The game uses Phaser 2, Express and Socket.IO.
+
+## How to play
+
+1. Open **Tutorial** from the lobby to try moving, jumping and touching six different tiles. Practice stays in your browser. You can return to the lobby anytime, and a host starting a round brings everyone into the game.
+2. Click your name to edit it. **Invite friends** copies the link to the shared lobby. Each browser window uses one of four slots. The crown identifies the host.
+3. The host can add or remove bots, choose a 30-, 60- or 90-second timer and press **Start round**. The three-second countdown gives everyone time to get ready.
+4. Use **←** and **→** to run. Hold **↑** for a higher jump, push away from a wall to kick off it and press **↓** to fall faster. Touch screens have on-screen controls.
+5. Each new tile you touch earns one point, including the sides and undersides of platforms. A stripe in your color means you have scored on that tile. Multiple players can score on the same tile. Your score never decreases during a round.
+6. The highest score wins. Tied players share the same rank. The host can choose **Rematch** or **Lobby**. During play, **Esc** opens the menu without pausing the clock.
 
 ## Run locally
 
@@ -11,14 +20,14 @@ npm install
 npm start
 ```
 
-Open [the game](http://127.0.0.1:8080/) in two visible browser windows. Each window joins as a separate player. Click a window to control its player. Use **Left** and **Right** to move, **Up** to jump and **Down** to fall faster. Holding **Up** extends a jump.
+Open [the game](http://127.0.0.1:8080/) in a browser. Keep the host window visible when playing against bots.
 
 The Node server serves both the game and Socket.IO. A static file server alone cannot run multiplayer. Set `HOST=127.0.0.1` to listen only on loopback or set `PORT` to change the default port of 8080.
 
 ## Test multiplayer lag
 
 1. Open [a normal window](http://127.0.0.1:8080/) and [a second window with simulated delay](http://127.0.0.1:8080/?debug&lag=100&jitter=30) side by side.
-2. In the first window, run briefly, release the key and watch the second window. Repeat with a jump and a direction change. The other player should settle at the same spot in both windows. Compare tile colors and score after the movement stops.
+2. Start a round from the host window. In the first window, run briefly, release the key and watch the second window. Repeat with a jump and a direction change. The other player should settle at the same spot in both windows. Compare tile colors and scores after the movement stops.
 3. Open [a third window](http://127.0.0.1:8080/) to check that a late joiner sees the current positions and board. The board resets when the last player leaves.
 
 | Query option | Effect |
@@ -38,7 +47,7 @@ To follow a jump across the network, open two windows and select the jumping pla
 
 | What to look at | How to read it |
 | --- | --- |
-| Client and Server | Click either column heading to inspect its JSON. The client shows the displayed position, local input and physics, and remote movement buffers. The server keeps the roster, latest positions and timestamps, tile owners and room score. It forwards velocity and direction without storing them. |
+| Client and Server | Click either column heading to inspect its JSON. The client shows displayed positions, local input, physics and remote movement buffers. The server keeps the roster, positions, timestamps, individual scores, tile masks, round phase and deadline. It forwards velocity and direction without storing them. |
 | Highlighted differences | The inspector requests a server sample roughly three times per second. The displayed client state changes between samples. Temporary differences are expected during motion. Check whether they persist after stopping. |
 | Game traffic | The 15-second chart shows incoming messages above the line and outgoing below. Rates cover the last complete second. Sizes measure JSON payload bytes before Socket.IO framing or compression. |
 | Event stream | The newest 300 events are kept locally. Filter by direction or event, click to inspect or copy a payload, or download the filtered events as JSON. Times are UTC. Select **Inspector** to see snapshot traffic, which is excluded from game rates. |
@@ -47,11 +56,13 @@ Incoming events are logged before any simulated delay. Use the remote player's b
 
 ## How multiplayer works
 
-- [public/app.js](public/app.js) loads the map, handles connections and checks tile contacts. Entering a tile paints it locally. Continuous contact counts once.
+- [public/app.js](public/app.js) loads the map, handles connections and checks contacts. Each tile records blue, yellow, green and pink touches as bits 1, 2, 4 and 8. For example, a mask of 5 means blue and green have both scored there.
 - [public/player.js](public/player.js) applies keyboard input and Arcade Physics to the local player. Each remote player has a sprite driven by received positions.
+- [public/bot.js](public/bot.js) selects new tiles and steers using the same four movement inputs. The host browser runs the bots. If the host leaves, another human takes over. Backgrounding the host tab can slow the bots.
 - [public/movement.js](public/movement.js) sends position and velocity about 20 times per second while moving, plus changes in direction and the final stop. Receivers buffer 50 ms to smooth uneven arrivals and predict at most 50 ms beyond the newest position during a stall.
 - [public/inspector.js](public/inspector.js) captures game events and compares browser state with snapshots returned to the requesting player.
-- [server.js](server.js) assigns the four colors, relays motion, remembers positions for new arrivals and orders tile changes. Each change of tile color increments the shared score.
+- [match.js](match.js) owns the lobby, round clock, per-player scoring and frozen results. [server.js](server.js) relays movement and synchronizes the room. New arrivals can join mid-round. Departures free the slot and clear its stripes. When the last human leaves, the room resets.
+- [public/art.js](public/art.js) draws the pixel art and sprite sheets. [public/ui.js](public/ui.js) handles the lobby, tutorial, scoreboard and results. The locally bundled Outfit font uses the [SIL Open Font License](public/assets/fonts/OFL.txt).
 
 ## Vercel deployment
 

@@ -3,190 +3,243 @@ var lag = Math.min(2000, Math.max(0, Number(options.get('lag')) || 0));
 var jitter = Math.min(lag, Math.max(0, Number(options.get('jitter')) || 0));
 var showPhysics = options.has('physics');
 var game = new Phaser.Game({
-    parent: 'arena',
-    width: 27 * 62,
-    height: 15 * 62,
-    renderer: Phaser.AUTO,
+    parent: 'world', width: 27 * 62, height: 15 * 62,
+    renderer: Phaser.AUTO, transparent: true, antialias: false,
     enableDebug: showPhysics,
     state: { preload: preload, create: create, update: update, render: render }
 });
 
-var player;
-var socket;
+var player, socket, cursors, inspector, map, layer, ui, room;
 var players = {};
-var cursors;
-var scoreText;
-var score;
-var inspector;
-var map, layer;
-var tick = 0;
-var colorHash = {
-    blue: { num: 11, tint: 0x5dc9d6 },
-    yellow: { num: 12, tint: 0xcac34a },
-    green: { num: 13, tint: 0x87d65b },
-    pink: { num: 14, tint: 0xcd45ca }
-};
-var tileColors = {};
-Object.keys(colorHash).forEach(function (color) {
-    tileColors[colorHash[color].num] = color;
-});
+var lesson = null;
+var generation = 0;
+var roundEnd = 0;
+var full = false;
 
 function preload() {
-    game.stage.disableVisibilityChange = true; // Allow side-by-side windows.
+    game.stage.disableVisibilityChange = true;
     game.load.tilemap('map_basic', 'assets/maps/map_01.json', null, Phaser.Tilemap.TILED_JSON);
-    game.load.image('tiles', 'assets/sprites/tilelistspritesheet.png');
-    game.load.spritesheet('dude', 'assets/dude.png', 32, 48);
     game.scale.scaleMode = Phaser.ScaleManager.SHOW_ALL;
 }
 
 function create() {
     game.physics.startSystem(Phaser.Physics.ARCADE);
-    game.stage.backgroundColor = '#676a70';
+    Art.load(game);
     map = game.add.tilemap('map_basic');
     map.addTilesetImage('map_basic', 'tiles');
     layer = map.createLayer('ground');
-    map.setCollisionBetween(1, 25);
+    map.setCollisionBetween(1, 16);
     layer.resizeWorld();
-    map.setTileIndexCallback([1, 11, 12, 13, 14], touchTile, this);
-    scoreText = game.add.text(16, 16, 'Connecting…', { fontSize: '32px', fill: '#000' });
+    map.setTileIndexCallback(Array.from({ length: 16 }, (_, i) => i + 1), touchTile, this);
     cursors = game.input.keyboard.createCursorKeys();
 
-    // Start directly on WebSocket so a polling handshake and its upgrade
-    // cannot land on different Vercel function instances.
+    // Direct WebSocket keeps the handshake on one Vercel instance.
     socket = io({ transports: ['websocket'] });
-    inspector = createInspector(game, socket, { open: options.has('debug'), lag: lag, jitter: jitter }, readClientState);
-    socket.on('board', function (board) {
-        layer.layer.data.forEach(function (row) {
-            row.forEach(function (tile) {
-                if (tile.index < 1) return;
-                var color = board.tiles[tile.y * map.width + tile.x];
-                tile.index = color ? colorHash[color].num : 1;
-                tile.lastTouch = undefined;
-            });
-        });
-        layer.dirty = true;
-        score = board.score;
-        scoreText.text = 'SCORE: ' + score;
+    inspector = createInspector(game, socket, { open: options.has('debug'), lag, jitter }, readClientState);
+    ui = createUI(send, startTutorial, exitTutorial);
+    socket.on('room', next => {
+        const reset = !room || next.round !== room.round || next.phase === 'lobby';
+        const handoff = room && room.host !== next.host;
+        room = next;
+        roundEnd = performance.now() + (room.deadline - room.now);
+        if (lesson && room.phase === 'lobby') return;
+        if (lesson) stopTutorial();
+        syncWorld(reset, handoff);
+        ui.showRoom(room, socket.id);
     });
-    socket.on('new_player', function (roster) {
-        Object.keys(roster).forEach(function (id) {
-            if (!players[id]) players[id] = new Player(game, roster[id], id === socket.id);
-        });
-        player = players[socket.id];
+    socket.on('disconnect', () => {
+        stopTutorial();
+        clearPlayers();
+        room = null;
+        ui.status(full ? 'Lobby full' : 'Reconnecting…', full);
     });
-    socket.on('lost_player', removePlayer);
-    socket.on('disconnect', function () {
-        Object.keys(players).forEach(removePlayer);
-        player = null;
-        scoreText.text = 'Reconnecting…';
-    });
-    socket.on('game_full', function () {
+    socket.on('connect_error', () => ui.status('Connecting…', true));
+    socket.on('game_full', () => {
+        full = true;
         socket.disconnect();
-        scoreText.text = 'Game full. Reload when a spot opens.';
+        ui.status('Lobby full', true);
     });
-    socket.on('update_moves', simulateLag(function (data) {
-        var remote = players[data.id];
-        if (remote && remote !== player) remote.movement.push(data.state, performance.now());
+    socket.on('update_moves', simulateLag(data => {
+        const remote = players[data.id];
+        if (!lesson && remote && !remote.simulated && room.phase === 'playing' && data.state.round === room.round) {
+            remote.movement.push(data.state, performance.now());
+        }
     }));
-    socket.on('paint', function (data) {
-        var tile = map.getTile(data.index % map.width, Math.floor(data.index / map.width));
-        paintTile(tile, data.color);
-        score = data.score;
-        scoreText.text = 'SCORE: ' + score;
+    socket.on('paint', data => {
+        if (lesson || !room || room.round !== data.round || !players[data.id]) return;
+        room.tiles[data.index] = data.mask;
+        players[data.id].data.score = data.score;
+        const tile = map.getTile(data.index % map.width, Math.floor(data.index / map.width));
+        paintTile(tile, data.mask);
+        ui.score(players[data.id].data);
     });
 }
 
-// Read the displayed world independently of the server snapshot. In
-// particular, the local tile color can change before the server confirms it.
-function readClientState() {
-    var state = { players: {}, tiles: {}, score: score };
-    if (!player) return state;
-    Object.keys(players).forEach(function (id) {
-        var p = players[id];
-        var local = p === player;
-        var samples = p.movement.samples;
-        var last = local ? p.lastSent : samples[samples.length - 1];
-        var entry = state.players[id] = {
-            id: id, color: p.data.color, local: local,
-            x: p.sprite.x, y: p.sprite.y, direction: p.direction,
-            t: last ? last.t : p.data.t
-        };
-        if (local) {
-            entry.vx = p.sprite.body.velocity.x;
-            entry.vy = p.sprite.body.velocity.y;
-            entry.input = {};
-            ['left', 'up', 'down', 'right'].forEach(function (key) {
-                entry.input[key] = cursors[key].isDown;
-            });
-            entry.lastSent = last;
-        } else {
-            entry.vx = last && last.vx;
-            entry.vy = last && last.vy;
-            entry.buffer = samples.slice();
+function clearPlayers() {
+    generation++;
+    Object.values(players).forEach(p => p.sprite.destroy());
+    players = {};
+    player = null;
+}
+
+function syncWorld(reset, handoff) {
+    if (reset) clearPlayers();
+    if (handoff) generation++;
+    Object.keys(players).forEach(id => {
+        if (!room.players[id] || (handoff && players[id].data.bot)) {
+            players[id].sprite.destroy();
+            delete players[id];
         }
     });
-    layer.layer.data.forEach(function (row) {
-        row.forEach(function (tile) {
-            if (tileColors[tile.index]) state.tiles[tile.y * map.width + tile.x] = tileColors[tile.index];
-        });
+    Object.values(room.players).forEach(data => {
+        const simulated = data.id === socket.id || (data.bot && room.host === socket.id);
+        const p = players[data.id] || new Player(game, data, simulated);
+        players[data.id] = p;
+        p.data = p.sprite.data = data;
+        if (p.simulated) p.sprite.body.enable = room.phase === 'playing';
+        if (room.phase === 'results') {
+            p.sprite.position.set(data.x, data.y);
+            p.animate(0);
+        }
     });
-    return state;
+    player = players[socket.id];
+    resetTiles(room.tiles);
+}
+
+function resetTiles(tiles) {
+    layer.layer.data.forEach(row => row.forEach(tile => {
+        if (tile.index > 0) tile.index = 1 + (tiles[tile.y * map.width + tile.x] || 0);
+    }));
+    layer.dirty = true;
+}
+
+function startTutorial() {
+    if (!room || room.phase !== 'lobby') return;
+    clearPlayers();
+    resetTiles({});
+    const data = { ...room.players[socket.id], x: 260, y: 140, score: 0 };
+    player = players[socket.id] = new Player(game, data, true);
+    lesson = { moved: false, jumped: false };
+    ui.lesson(lesson, data);
+}
+
+function stopTutorial() {
+    if (!lesson) return;
+    clearPlayers();
+    lesson = null;
+    ui.closeLesson();
+}
+
+function exitTutorial() {
+    if (!lesson) return;
+    stopTutorial();
+    syncWorld(true);
+    ui.showRoom(room, socket.id);
 }
 
 function send(name, data) {
+    if (!socket.connected) return;
     inspector.outgoing(name, data);
     socket.emit(name, data);
 }
 
-// Optional delay on received movement for local multiplayer testing.
-// Preserve Socket.IO ordering even when two random delays would cross.
 function simulateLag(handler) {
     if (!lag) return handler;
-    var due = 0;
-    return function (data) {
-        var now = performance.now();
+    let due = 0;
+    return data => {
+        const epoch = generation;
+        const now = performance.now();
         due = Math.max(due, now + lag + (2 * Math.random() - 1) * jitter);
-        setTimeout(function () { handler(data); }, due - now);
+        setTimeout(() => { if (epoch === generation) handler(data); }, due - now);
     };
 }
 
-function removePlayer(id) {
-    if (!players[id]) return;
-    players[id].sprite.destroy();
-    delete players[id];
-}
-
-function paintTile(tile, color) {
-    var index = colorHash[color].num;
-    if (tile.index === index) return;
-    // All colors share the same collision faces. Only the art changes.
-    tile.index = index;
+function paintTile(tile, mask) {
+    if (tile.index === mask + 1) return;
+    tile.index = mask + 1;
     layer.dirty = true;
 }
 
 function touchTile(sprite, tile) {
-    // A continuous contact counts once, even when two players share a tile.
-    if (tile.lastTouch === undefined || tile.lastTouch < tick - 1) {
-        paintTile(tile, player.data.color);
-        send('paint', tile.y * map.width + tile.x);
+    const p = sprite.data;
+    const bit = 1 << p.slot;
+    const mask = tile.index - 1;
+    if (!(mask & bit)) {
+        // Predict color immediately. Scores always come from the server in a match.
+        paintTile(tile, mask | bit);
+        if (!p.bot) ui.sound('paint');
+        if (lesson) {
+            p.score++;
+            ui.lesson(lesson, p);
+        } else {
+            send('paint', { index: tile.y * map.width + tile.x, round: room.round, bot: p.bot ? p.id : undefined });
+        }
     }
-    tile.lastTouch = tick;
     return true;
 }
 
 function update() {
     if (!player) return;
-    var now = performance.now();
-    tick++;
-    game.physics.arcade.collide(player.sprite, layer);
-    var state = player.updateLocal(cursors, now);
-    if (state) {
-        player.lastSent = state;
-        send('update_moves', state);
+    const now = performance.now();
+    if (!lesson) {
+        if (room.deadline) ui.timer(Math.max(0, Math.ceil((roundEnd - now) / 1000)), room.phase);
+        if (room.phase !== 'playing') return;
     }
-    for (var id in players) {
-        if (players[id] !== player) players[id].updateRemote(now);
+    for (const p of Object.values(players)) {
+        if (!p.simulated) {
+            p.updateRemote(now);
+            continue;
+        }
+        game.physics.arcade.collide(p.sprite, layer);
+        const keys = p.bot ? p.bot.input(p.sprite.body, now) : ui.keys(cursors);
+        const jumping = keys.up.isDown && p.sprite.body.onFloor();
+        if (!p.bot && jumping) ui.sound('jump');
+        const state = p.updateLocal(keys, now);
+        if (lesson) {
+            const moved = Math.abs(p.sprite.x - 260) > 30;
+            if ((!lesson.moved && moved) || (!lesson.jumped && jumping)) {
+                if (moved) lesson.moved = true;
+                if (jumping) lesson.jumped = true;
+                ui.lesson(lesson, p.data);
+            }
+        } else if (state) {
+            state.round = room.round;
+            if (p.bot) state.bot = p.data.id;
+            p.lastSent = state;
+            send('update_moves', state);
+        }
     }
+}
+
+// Keep inspector readings independent from the server's snapshot.
+function readClientState() {
+    const state = { players: {}, tiles: {}, phase: lesson ? 'tutorial' : room?.phase, round: room?.round };
+    for (const [id, p] of Object.entries(players)) {
+        const samples = p.movement.samples;
+        const last = p.simulated ? p.lastSent : samples[samples.length - 1];
+        const { color, name, slot, score, bot } = p.data;
+        const entry = state.players[id] = {
+            id, color, name, slot, score, bot, local: p === player,
+            x: p.sprite.x, y: p.sprite.y, direction: p.direction,
+            t: last ? last.t : p.data.t
+        };
+        if (p.simulated) {
+            entry.vx = p.sprite.body.velocity.x;
+            entry.vy = p.sprite.body.velocity.y;
+            entry.input = {};
+            const keys = p.bot ? p.bot.keys : ui.keys(cursors);
+            for (const key of ['left', 'up', 'down', 'right']) entry.input[key] = !!keys[key].isDown;
+            entry.lastSent = last;
+        } else {
+            entry.vx = last?.vx;
+            entry.vy = last?.vy;
+            entry.buffer = samples.slice();
+        }
+    }
+    layer.layer.data.forEach(row => row.forEach(tile => {
+        if (tile.index > 1) state.tiles[tile.y * map.width + tile.x] = tile.index - 1;
+    }));
+    return state;
 }
 
 function render() {

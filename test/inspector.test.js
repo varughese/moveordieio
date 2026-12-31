@@ -21,7 +21,7 @@ test('traffic measures JSON bytes and excludes inspector probes in both directio
 test('the inspector keeps the newest 300 events and a bounded 15-second graph', () => {
     const log = new TrafficLog();
     for (let i = 0; i < 320; i++) log.record('out', 'update_moves', { t: i }, i * 250);
-    log.record('in', 'lost_player', 'abc', 80000);
+    log.record('in', 'room', { phase: 'lobby' }, 80000);
     const events = log.filter('all', 'all');
     assert.equal(events.length, 300);
     assert.equal(events.at(-1).data.t, 21);

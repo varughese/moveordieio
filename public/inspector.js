@@ -8,7 +8,8 @@ class TrafficLog {
 
     record(flow, name, data, now) {
         const size = data === undefined ? 0 : this.encoder.encode(JSON.stringify(data)).length;
-        const event = { flow, name, data, size, time: new Date().toISOString() };
+        // The game updates the live roster in place when a point arrives.
+        const event = { flow, name, data: name === 'room' ? structuredClone(data) : data, size, time: new Date().toISOString() };
         this.events.unshift(event);
         if (this.events.length > 300) this.events.pop();
 
@@ -33,7 +34,7 @@ class TrafficLog {
         return this.events.filter(event => {
             if (flow !== 'all' && flow !== event.flow) return false;
             if (kind === 'game') return event.name !== 'debug_snapshot';
-            if (kind === 'room') return ['new_player', 'lost_player', 'game_full', 'board'].includes(event.name);
+            if (kind === 'room') return ['room', 'bot', 'rename', 'start', 'lobby', 'duration', 'game_full'].includes(event.name);
             return kind === 'all' || kind === event.name;
         });
     }
@@ -45,7 +46,7 @@ function createInspector(game, socket, options, readClientState) {
     const colors = { blue: '#5dc9d6', yellow: '#e0d851', green: '#87d65b', pink: '#e378dc' };
     const fields = [
         ['x', 'X (px)'], ['y', 'Y (px)'], ['vx', 'VX (px/s)'], ['vy', 'VY (px/s)'],
-        ['direction', 'Direction'], ['t', 'Move t (ms)'], ['tiles', 'Room tiles'], ['score', 'Room score']
+        ['direction', 'Direction'], ['t', 'Move t (ms)'], ['tiles', 'Room tiles'], ['score', 'Player score']
     ];
     const rows = fields.map(([key, label]) => {
         const row = $('fields').insertRow();
@@ -73,7 +74,7 @@ function createInspector(game, socket, options, readClientState) {
     }
 
     // Observe messages at the Socket.IO boundary, before simulated movement delay.
-    ['board', 'new_player', 'lost_player', 'game_full', 'paint', 'update_moves'].forEach(name => {
+    ['room', 'game_full', 'paint', 'update_moves'].forEach(name => {
         socket.on(name, data => capture('in', name, data));
     });
 
@@ -83,7 +84,8 @@ function createInspector(game, socket, options, readClientState) {
         $('rtt').textContent = Math.round(receivedAt - request) + ' ms';
         request = null;
         capture('in', 'debug_snapshot', data);
-        latest = { players: data.players, tiles: data.tiles, score: data.score };
+        const { request: echo, ...snapshot } = data;
+        latest = snapshot;
     });
 
     function resetServer() {
@@ -122,13 +124,14 @@ function createInspector(game, socket, options, readClientState) {
 
     function renderState() {
         const ids = Object.keys(client.players);
-        if (roster !== ids.join(',')) {
-            roster = ids.join(',');
+        const names = ids.map(id => id + ':' + client.players[id].name).join(',');
+        if (roster !== names) {
+            roster = names;
             const selected = picker.value;
             picker.replaceChildren();
             ids.forEach(id => {
                 const p = client.players[id];
-                const label = p.color[0].toUpperCase() + p.color.slice(1) + (p.local ? ' (you)' : '');
+                const label = p.name + (p.local ? ' (you)' : p.bot ? ' (CPU)' : '');
                 picker.add(new Option(label, id));
             });
             picker.value = ids.includes(selected) ? selected : ids.find(id => client.players[id].local);
@@ -145,10 +148,7 @@ function createInspector(game, socket, options, readClientState) {
             const relay = ['vx', 'vy', 'direction'].includes(key);
             let local = p[key];
             let remote = stored && stored[key];
-            if (key === 'score') {
-                local = client.score;
-                remote = server && server.score;
-            } else if (key === 'tiles') {
+            if (key === 'tiles') {
                 local = Object.keys(client.tiles).length;
                 remote = server && Object.keys(server.tiles).length;
             }
@@ -157,9 +157,10 @@ function createInspector(game, socket, options, readClientState) {
             b.className = relay ? 'relay' : (Number.isFinite(remote) && a.textContent !== b.textContent ? 'diff' : '');
         });
 
-        $('local-info').hidden = !p.local;
-        $('remote-info').hidden = p.local;
-        if (p.local) {
+        $('local-info').hidden = !p.input;
+        $('remote-info').hidden = !!p.input;
+        if (p.input) {
+            $('local-info').querySelector('span').textContent = p.bot ? 'CPU input' : 'Local input';
             Object.keys(p.input).forEach(key => $(key).classList.toggle('pressed', p.input[key]));
         } else {
             const count = p.buffer.length;
@@ -168,7 +169,7 @@ function createInspector(game, socket, options, readClientState) {
         }
         const age = Math.max(0, Math.round(sampledAt - receivedAt));
         const sample = server ? 'Server sample age ' + age + ' ms. ' : 'Waiting for a server sample. ';
-        $('explanation').textContent = sample + (p.local ?
+        $('explanation').textContent = client.phase === 'tutorial' ? 'Tutorial play is local. The server still sees the lobby.' : sample + (p.input ?
             'Your browser runs physics. The server saves the last position and forwards velocity and direction.' :
             'This browser smooths received positions. Velocity comes from the latest buffered move.');
     }
@@ -192,10 +193,13 @@ function createInspector(game, socket, options, readClientState) {
 
     const notes = {
         update_moves: 'The server keeps x, y and the sender’s timestamp t. It relays vx, vy and direction to other players without storing them.',
-        paint: 'The browser sends a tile index. The server assigns the player’s color and broadcasts the new shared score when ownership changes.',
-        board: 'The server sends tile owners and the shared score when you join.',
-        new_player: 'The server sends the roster to every player on a new connection.',
-        lost_player: 'The server sends the socket ID of the departing player.',
+        paint: 'Each tile gives one point per player. The mask records who touched it, using bits 1, 2, 4 and 8 for blue, yellow, green and pink.',
+        room: 'The server shares players, scores, tile masks and the round deadline on lobby changes and round transitions.',
+        start: 'The host requests a countdown.',
+        lobby: 'The host returns everyone to the lobby.',
+        bot: 'The host toggles a computer player in the selected slot.',
+        duration: 'The host selects the round length in seconds.',
+        rename: 'The player updates their display name.',
         game_full: 'All four player slots are occupied.',
         debug_snapshot: 'The inspector sends a local timestamp. The server echoes it with the stored game state to measure round-trip time.'
     };
@@ -203,15 +207,15 @@ function createInspector(game, socket, options, readClientState) {
     function summary({ name, data, flow }) {
         if (name === 'update_moves') {
             const p = data.state || data;
-            const sender = data.id && client.players[data.id];
+            const sender = client.players[data.id || p.bot];
             return (sender ? sender.color + '  ' : '') + 'x ' + number(p.x) + '   y ' + number(p.y) +
                 '   vx ' + number(p.vx) + '   vy ' + number(p.vy);
         }
-        if (name === 'paint') return flow === 'out' ? 'tile ' + data :
+        if (name === 'paint') return flow === 'out' ? 'tile ' + data.index :
             'tile ' + data.index + '   ' + data.color + '   score ' + data.score;
-        if (name === 'board') return Object.keys(data.tiles).length + ' tiles   score ' + data.score;
-        if (name === 'new_player') return Object.values(data).map(p => p.color).join(', ');
-        if (name === 'debug_snapshot' && flow === 'in') return 'server state   score ' + data.score;
+        if (name === 'room' || (name === 'debug_snapshot' && flow === 'in')) {
+            return data.phase + ' · ' + Object.values(data.players).map(p => p.name + ' ' + p.score).join(', ');
+        }
         return String(data ?? '—');
     }
 
@@ -262,7 +266,7 @@ function createInspector(game, socket, options, readClientState) {
     $('client-json').onclick = () => showJSON('Client state',
         'Displayed positions, local physics, held keys, buffered moves and this browser’s board at the last refresh.', client);
     $('server-json').onclick = () => showJSON('Server state',
-        'Latest stored roster, tile owners by map index and shared score. Each t is measured in its sender’s clock.', server);
+        'Latest roster, scores, round phase, deadline and tile masks. Each t is measured in its sender’s clock.', server);
     $('dismiss').onclick = () => detail.close();
     $('copy').onclick = async () => {
         try {
@@ -320,7 +324,7 @@ function createInspector(game, socket, options, readClientState) {
     $('pause').onclick = () => setMode(true, !paused);
     $('close').onclick = () => setMode(false);
     window.addEventListener('keydown', event => {
-        if (event.repeat || event.ctrlKey || event.metaKey || event.altKey || detail.open) return;
+        if (event.repeat || event.ctrlKey || event.metaKey || event.altKey || detail.open || $('game-dialog').open) return;
         if (event.code === 'KeyD') setMode(!enabled);
         if (event.code === 'KeyP' && enabled) setMode(true, !paused);
     });
