@@ -13,7 +13,8 @@ function Player(game, data, local) {
     }
 
     this.movement = new MovementSender();
-    if (data.bot) this.bot = new Bot(layer, data.slot);
+    this.contacts = new Set();
+    if (data.bot) this.bot = new Bot(layer, data.color, this.contacts);
     else {
         var pointer = game.make.graphics(0, 0);
         pointer.lineStyle(3, 0x171534);
@@ -30,6 +31,16 @@ function Player(game, data, local) {
     sprite.body.maxVelocity.x = this.physicsInfo.X_MAX_VELOCITY;
     sprite.body.maxVelocity.y = this.physicsInfo.Y_MAX_VELOCITY;
 }
+
+// Phaser reports the floor every frame. Require separation before another
+// touch so overlapping players cannot continuously reclaim the same tile.
+Player.prototype.releaseContacts = function () {
+    const body = this.sprite.body;
+    for (const tile of this.contacts) {
+        if (body.right < tile.left - 1 || body.x > tile.right + 1 ||
+            body.bottom < tile.top - 1 || body.y > tile.bottom + 1) this.contacts.delete(tile);
+    }
+};
 
 Player.prototype.physicsInfo = {
     RIGHTWARD_ACC: 2100,

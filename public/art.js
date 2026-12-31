@@ -108,24 +108,16 @@ const Art = (() => {
         box(shade, 6, 54, 50, 5);
     }
 
+    // Tiled uses index 1 for neutral stone, followed by one tile per player.
+    const tileColors = ['stone', ...colors];
+    const tileIndex = (color = 'stone') => tileColors.indexOf(color) + 1;
+
     function load(game) {
         const tiles = surface(620, 310);
-        // Pre-render all 16 combinations. Each player who has touched a
-        // tile gets a colored stripe, independent of contact order.
-        for (let mask = 0; mask < 16; mask++) {
-            tiles.setTransform(1, 0, 0, 1, mask % 10 * 62, Math.floor(mask / 10) * 62);
-            const stripes = colors.filter((_, i) => mask & (1 << i));
-            if (!stripes.length) drawTile(tiles, 'stone');
-            stripes.forEach((color, i) => {
-                tiles.save();
-                tiles.beginPath();
-                const edge = n => Math.round(n * 62 / stripes.length);
-                tiles.rect(edge(i), 0, edge(i + 1) - edge(i), 62);
-                tiles.clip();
-                drawTile(tiles, color);
-                tiles.restore();
-            });
-        }
+        tileColors.forEach((color, i) => {
+            tiles.setTransform(1, 0, 0, 1, i * 62, 0);
+            drawTile(tiles, color);
+        });
         for (const color of colors) {
             game.cache.addSpriteSheet(color, null, sheets[color], 48, 60, 9);
         }
@@ -247,5 +239,5 @@ const Art = (() => {
         box(dusk, 0, 240, 640, 120);
     }
 
-    return { colors, palettes, portrait, load, title, skyline };
+    return { colors, tileColors, tileIndex, palettes, portrait, load, title, skyline };
 })();

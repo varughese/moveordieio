@@ -38,8 +38,7 @@ class Match {
         // Vacating a slot must not pass its captured tiles to a new player.
         const player = this.players[id];
         for (const index in this.tiles) {
-            this.tiles[index] &= ~(1 << player.slot);
-            if (!this.tiles[index]) delete this.tiles[index];
+            if (this.tiles[index] === player.color) delete this.tiles[index];
         }
         delete this.players[id];
         if (this.host === id) {
@@ -130,14 +129,20 @@ class Match {
         if (!id || !data || !this.active(data.round, now)) return;
         const index = data.index;
         const player = this.players[id];
-        if (!Number.isInteger(index) || ground[index] !== 1) return;
-        // One bit per player. Two players can both earn a point on the
-        // same tile, but neither can farm points by bouncing on it.
-        const bit = 1 << player.slot;
-        if (this.tiles[index] & bit) return;
-        const mask = this.tiles[index] = (this.tiles[index] || 0) | bit;
+        if (!player || !Number.isInteger(index) || ground[index] !== 1) return;
+        // Serialize captures in server arrival order. Send both scores together
+        // so a steal never counts for two players on the scoreboard.
+        const owner = this.tiles[index];
+        if (owner === player.color) return;
+        this.tiles[index] = player.color;
         player.score++;
-        return { round: this.round, color: player.color, index, mask, id, score: player.score };
+        const change = { round: this.round, color: player.color, index, id, score: player.score };
+        if (owner) {
+            const previous = Object.values(this.players).find(p => p.color === owner);
+            previous.score--;
+            change.previous = { id: previous.id, score: previous.score };
+        }
+        return change;
     }
 
     move(id, state, now) {

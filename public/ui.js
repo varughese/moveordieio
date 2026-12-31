@@ -261,10 +261,10 @@ function createUI(send, startTutorial, exitTutorial) {
         $('clock').querySelector('span').textContent = Math.min(6, p.score) + '/6';
         $('step').textContent = step === 3 ? 'Well done!' : 'Tutorial ' + (step + 1) + '/3';
         $('instruction').textContent = [
-            'Use ← and → to move. Each new tile you touch earns one point.',
-            'Hold ↑ to jump higher. Touch the sides of tiles to score, too.',
-            'Reach 6 different tiles. A stripe in your color means you’ve already scored there.',
-            'Everyone can score on the same tile. Touch the most before time runs out to win.'
+            'Use ← and → to move. Touch a rival’s tile to steal it and take their point.',
+            'Hold ↑ to jump higher. Walls and the undersides of platforms count too.',
+            'Turn 6 tiles your color. Each tile you own is worth one point.',
+            'Last touch wins each tile. Own the most when time runs out to win the round!'
         ][step];
         score(p);
     }

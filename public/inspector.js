@@ -193,8 +193,8 @@ function createInspector(game, socket, options, readClientState) {
 
     const notes = {
         update_moves: 'The server keeps x, y and the sender’s timestamp t. It relays vx, vy and direction to other players without storing them.',
-        paint: 'Each tile gives one point per player. The mask records who touched it, using bits 1, 2, 4 and 8 for blue, yellow, green and pink.',
-        room: 'The server shares players, scores, tile masks and the round deadline on lobby changes and round transitions.',
+        paint: 'Last touch wins. A capture gives the new owner one point. On a steal, previous includes the former owner’s updated score.',
+        room: 'The server shares players, scores, tile colors and the round deadline on lobby changes and round transitions.',
         start: 'The host requests a countdown.',
         lobby: 'The host returns everyone to the lobby.',
         bot: 'The host toggles a computer player in the selected slot.',
@@ -266,7 +266,7 @@ function createInspector(game, socket, options, readClientState) {
     $('client-json').onclick = () => showJSON('Client state',
         'Displayed positions, local physics, held keys, buffered moves and this browser’s board at the last refresh.', client);
     $('server-json').onclick = () => showJSON('Server state',
-        'Latest roster, scores, round phase, deadline and tile masks. Each t is measured in its sender’s clock.', server);
+        'Latest roster, scores, round phase, deadline and tile colors. Each t is measured in its sender’s clock.', server);
     $('dismiss').onclick = () => detail.close();
     $('copy').onclick = async () => {
         try {

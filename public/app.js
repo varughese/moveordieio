@@ -28,9 +28,9 @@ function create() {
     map = game.add.tilemap('map_basic');
     map.addTilesetImage('map_basic', 'tiles');
     layer = map.createLayer('ground');
-    map.setCollisionBetween(1, 16);
+    map.setCollisionBetween(1, Art.tileColors.length);
     layer.resizeWorld();
-    map.setTileIndexCallback(Array.from({ length: 16 }, (_, i) => i + 1), touchTile, this);
+    map.setTileIndexCallback(Art.tileColors.map((_, i) => i + 1), touchTile, this);
     cursors = game.input.keyboard.createCursorKeys();
 
     // Direct WebSocket keeps the handshake on one Vercel instance.
@@ -67,11 +67,15 @@ function create() {
     }));
     socket.on('paint', data => {
         if (lesson || !room || room.round !== data.round || !players[data.id]) return;
-        room.tiles[data.index] = data.mask;
-        players[data.id].data.score = data.score;
+        room.tiles[data.index] = data.color;
+        for (const change of [data, data.previous]) {
+            if (!change || !players[change.id]) continue;
+            const p = players[change.id].data;
+            p.score = change.score;
+            ui.score(p);
+        }
         const tile = map.getTile(data.index % map.width, Math.floor(data.index / map.width));
-        paintTile(tile, data.mask);
-        ui.score(players[data.id].data);
+        paintTile(tile, data.color);
     });
 }
 
@@ -108,7 +112,7 @@ function syncWorld(reset, handoff) {
 
 function resetTiles(tiles) {
     layer.layer.data.forEach(row => row.forEach(tile => {
-        if (tile.index > 0) tile.index = 1 + (tiles[tile.y * map.width + tile.x] || 0);
+        if (tile.index > 0) tile.index = Art.tileIndex(tiles[tile.y * map.width + tile.x]);
     }));
     layer.dirty = true;
 }
@@ -116,8 +120,10 @@ function resetTiles(tiles) {
 function startTutorial() {
     if (!room || room.phase !== 'lobby') return;
     clearPlayers();
-    resetTiles({});
     const data = { ...room.players[socket.id], x: 260, y: 140, score: 0 };
+    // Two rival tiles on the starting ledge let players practice stealing.
+    const rival = Art.colors[(data.slot + 1) % Art.colors.length];
+    resetTiles({ [5 * map.width + 5]: rival, [5 * map.width + 6]: rival });
     player = players[socket.id] = new Player(game, data, true);
     lesson = { moved: false, jumped: false };
     ui.lesson(lesson, data);
@@ -154,27 +160,28 @@ function simulateLag(handler) {
     };
 }
 
-function paintTile(tile, mask) {
-    if (tile.index === mask + 1) return;
-    tile.index = mask + 1;
+function paintTile(tile, color) {
+    const index = Art.tileIndex(color);
+    if (tile.index === index) return;
+    tile.index = index;
     layer.dirty = true;
 }
 
 function touchTile(sprite, tile) {
     const p = sprite.data;
-    const bit = 1 << p.slot;
-    const mask = tile.index - 1;
-    if (!(mask & bit)) {
-        // Predict color immediately. Scores always come from the server in a match.
-        paintTile(tile, mask | bit);
+    const contacts = players[p.id].contacts;
+    if (contacts.has(tile)) return true;
+    contacts.add(tile);
+    if (tile.index !== Art.tileIndex(p.color)) {
+        paintTile(tile, p.color);
         if (!p.bot) ui.sound('paint');
         if (lesson) {
             p.score++;
             ui.lesson(lesson, p);
-        } else {
-            send('paint', { index: tile.y * map.width + tile.x, round: room.round, bot: p.bot ? p.id : undefined });
         }
     }
+    // A rival's capture may still be in flight even if the color looks right.
+    if (!lesson) send('paint', { index: tile.y * map.width + tile.x, round: room.round, bot: p.bot ? p.id : undefined });
     return true;
 }
 
@@ -191,6 +198,7 @@ function update() {
             continue;
         }
         game.physics.arcade.collide(p.sprite, layer);
+        p.releaseContacts();
         const keys = p.bot ? p.bot.input(p.sprite.body, now) : ui.keys(cursors);
         const jumping = keys.up.isDown && p.sprite.body.onFloor();
         if (!p.bot && jumping) ui.sound('jump');
@@ -237,7 +245,7 @@ function readClientState() {
         }
     }
     layer.layer.data.forEach(row => row.forEach(tile => {
-        if (tile.index > 1) state.tiles[tile.y * map.width + tile.x] = tile.index - 1;
+        if (tile.index > 1) state.tiles[tile.y * map.width + tile.x] = Art.tileColors[tile.index - 1];
     }));
     return state;
 }

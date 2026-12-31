@@ -55,7 +55,7 @@
             <div class="lobby-main">
                 <div class="brand">
                     <canvas id="title-art" role="img" aria-label="Tile Rush"></canvas>
-                    <p>Touch as many tiles as you can before time runs out!</p>
+                    <p>Last touch wins! Own the most tiles when time runs out.</p>
                 </div>
                 <div id="slots" aria-label="Lobby players"></div>
                 <div class="actions">
@@ -109,7 +109,7 @@
             <h2 id="dialog-heading"></h2>
             <form id="rename-form" hidden><input id="nickname" maxlength="12" autocomplete="off" aria-label="Player name" required><button class="primary">Save</button></form>
             <div id="guide" hidden>
-                <p>Each new tile you touch earns a point. A stripe in your color means you've scored there. Everyone can score on the same tile.</p>
+                <p>Touch a tile to turn it your color. Stealing a tile takes a point from its previous owner. Whoever owns the most tiles at the buzzer wins.</p>
                 <p>Use ← and → to move, hold ↑ for a higher jump and press ↓ to drop faster. Push away from a wall to kick off it.</p>
                 <button id="audio-toggle"></button>
                 <button id="end-game" hidden>End round for everyone</button>

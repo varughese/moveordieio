@@ -36,7 +36,7 @@ test('only the host controls a synchronized round and valid duration', () => {
     assert.equal(m.phase, 'lobby');
 });
 
-test('each player can score once per tile, scores freeze and reset on a rematch', () => {
+test('last touch transfers one point, results freeze and rematches reset', () => {
     const m = room();
     m.start('a', 0);
     m.advance(3000);
@@ -44,16 +44,21 @@ test('each player can score once per tile, scores freeze and reset on a rematch'
     assert.equal(m.paint('a', tile, 4000).score, 1);
     assert.equal(m.paint('a', tile, 4100), undefined);
     assert.equal(m.paint('b', { index: 30, round: 1 }, 4150), undefined);
-    assert.equal(m.paint('b', tile, 4200).mask, 3);
-    assert.equal(m.paint('a', tile, 4250), undefined);
+    assert.deepEqual(m.paint('b', tile, 4200).previous, { id: 'a', score: 0 });
+    assert.equal(m.tiles[0], 'yellow');
+    assert.equal(m.players.a.score, 0);
+    assert.equal(m.paint('b', tile, 4201), undefined);
+    assert.deepEqual(m.paint('a', tile, 4250).previous, { id: 'b', score: 0 });
+    assert.equal(m.players.b.score, 0);
     assert.equal(m.players.a.score, 1);
+    assert.equal(m.paint('b', { index: 2, round: 1 }, 4260).score, 1);
     assert.equal(m.paint('b', { index: 1, round: 1 }, 4300).score, 2);
     m.advance(63000);
     assert.equal(m.results[0].id, 'b');
     assert.equal(m.paint('a', tile, 64000), undefined);
     m.leave('b');
     assert.equal(m.results[0].score, 2);
-    assert.deepEqual(m.tiles, { 0: 1 });
+    assert.deepEqual(m.tiles, { 0: 'blue' });
     m.join('c');
     assert.equal(m.players.c.score, 0);
     m.start('a', 65000);
@@ -83,7 +88,7 @@ test('only the host controls bots and human positions cannot be overridden', () 
     assert.equal(m.move('a', move, 3100).id, bot.id);
     const paint = { round: 1, bot: bot.id, index: 0 };
     assert.equal(m.paint('b', paint, 3200), undefined);
-    assert.equal(m.paint('a', paint, 3200).mask, 8);
+    assert.equal(m.paint('a', paint, 3200).color, 'pink');
     m.leave('a');
     assert.equal(m.host, 'b');
     assert.equal(m.move('b', { ...move, t: 50 }, 3300).id, bot.id);

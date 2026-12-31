@@ -1,8 +1,9 @@
 // Plan on the exposed faces of the actual map, then steer with the same
 // four buttons as a human. Never teleport the bot or set its score directly.
 class Bot {
-    constructor(layer, slot) {
-        this.bit = 1 << slot;
+    constructor(layer, color, contacts) {
+        this.ownTile = Art.tileIndex(color);
+        this.contacts = contacts;
         this.keys = { left: {}, right: {}, up: {}, down: {} };
         this.targets = [];
         const rows = layer.layer.data;
@@ -35,12 +36,13 @@ class Bot {
         let best = -Infinity;
         let target;
         for (const node of this.targets) {
-            if (((node.tile.index - 1) & this.bit) || this.cooldowns.get(node) > now) continue;
+            if (node.tile.index === this.ownTile || this.contacts.has(node.tile) || this.cooldowns.get(node) > now) continue;
             const distance = Math.abs(node.x - x);
             const rise = y - node.y;
             // A held jump can climb three rows. Prefer nearby runs of tiles.
             const cost = distance + Math.abs(rise) * 1.3 + (rise > 190 ? 1200 : 0);
-            const score = -cost - (node.face ? 250 : 0) + Math.random() * 85;
+            const steal = node.tile.index > 1 ? 90 : 0;
+            const score = steal - cost - (node.face ? 250 : 0) + Math.random() * 85;
             if (score > best) {
                 target = node;
                 best = score;
@@ -75,7 +77,7 @@ class Bot {
             this.cooldowns.set(this.goal, now + 4000);
             this.goal = null;
         }
-        if (!this.goal || ((this.goal.tile.index - 1) & this.bit)) this.choose(x, y, now);
+        if (!this.goal || this.goal.tile.index === this.ownTile || this.contacts.has(this.goal.tile)) this.choose(x, y, now);
         if (floor && this.goal) {
             this.waypoint = y - this.goal.y > 190 ? this.nextPlatform(x, y) : null;
         }
