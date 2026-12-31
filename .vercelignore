@@ -1,8 +1,0 @@
-.vscode
-.wrangler
-.dev.vars*
-.env*
-test
-test-support
-public/assets/sprites/CharacterMod
-public/assets/sprites/Source Files
