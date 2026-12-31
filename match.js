@@ -22,7 +22,7 @@ class Match {
         this.players = {};
         this.tiles = {};
         this.phase = 'lobby';
-        this.duration = 60;
+        this.duration = 30;
         this.map = 'classic';
         this.mode = 'ffa';
         this.deadline = 0;
