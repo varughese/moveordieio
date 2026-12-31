@@ -1,4 +1,4 @@
-function createUI(send, startTutorial, exitTutorial, fire) {
+function createUI(send, startTutorial, exitTutorial, fire, chat) {
     const $ = id => document.getElementById(id);
     const arena = $('arena');
     const modal = $('game-dialog');
@@ -68,8 +68,9 @@ function createUI(send, startTutorial, exitTutorial, fire) {
     arena.addEventListener('pointerdown', unlock);
 
     function dialog(title, panel) {
+        chat.close();
         $('dialog-heading').textContent = title;
-        for (const id of ['guide', 'rename-form', 'share-link']) $(id).hidden = id !== panel;
+        for (const id of ['guide', 'rename-form', 'share-link', 'join-form']) $(id).hidden = id !== panel;
         modal.showModal();
     }
     function editName() {
@@ -98,17 +99,46 @@ function createUI(send, startTutorial, exitTutorial, fire) {
         modal.close();
     };
     $('cancel').onclick = () => modal.close();
-    $('invite').onclick = async () => {
-        const url = location.origin + location.pathname;
+    async function copy(button, value, title) {
+        const label = button.querySelector('span');
         try {
-            await navigator.clipboard.writeText(url);
-            $('invite').querySelector('span').textContent = 'Link copied!';
-            setTimeout(() => { $('invite').querySelector('span').textContent = 'Invite friends'; }, 1700);
+            await navigator.clipboard.writeText(value);
+            label.textContent = 'Copied!';
+            clearTimeout(button.copyTimer);
+            button.copyTimer = setTimeout(() => { label.textContent = title; }, 1700);
         } catch {
-            $('share-link').value = url;
-            dialog('Invite friends', 'share-link');
+            $('share-link').value = value;
+            $('share-link').setAttribute('aria-label', title);
+            dialog(title, 'share-link');
             $('share-link').select();
         }
+    }
+    $('invite').onclick = () => copy($('invite'), location.origin + location.pathname + '?room=' + match.code, 'Copy link');
+    $('copy-code').onclick = () => copy($('copy-code'), match.code, 'Code');
+    const codeInput = $('join-code');
+    $('join').onclick = () => {
+        codeInput.value = '';
+        $('join-error').hidden = true;
+        dialog('Join by code', 'join-form');
+        codeInput.focus();
+    };
+    function joinError(message) {
+        $('join-error').textContent = message;
+        $('join-error').hidden = false;
+        codeInput.select();
+    }
+    $('join-form').onsubmit = event => {
+        event.preventDefault();
+        const code = codeInput.value.toUpperCase().replace(/[\s-]/g, '');
+        if (!/^[A-Z0-9]{6}$/.test(code)) return joinError('Enter six letters or numbers.');
+        if (code === match.code) return joinError('You’re already in this lobby.');
+        $('join-error').hidden = true;
+        send('join_lobby', code);
+    };
+    $('fresh').onclick = $('new-lobby').onclick = $('leave-game').onclick = () => {
+        const url = new URL(location.href);
+        url.searchParams.delete('room');
+        location.assign(url);
     };
 
     function renderSlots() {
@@ -241,12 +271,15 @@ function createUI(send, startTutorial, exitTutorial, fire) {
     }
 
     function showRoom(next, id) {
+        if (next.code !== match?.code) modal.close();
         match = next;
         me = match.players[id];
         host = match.host === id;
         $('gun-guide').hidden = !match.weapons;
         const prev = arena.dataset.phase;
         if (prev !== match.phase) modal.close();
+        if (prev !== match.phase && match.phase === 'countdown') chat.close();
+        $('game-code').textContent = match.code;
         arena.dataset.phase = match.phase;
         if (match.phase === 'lobby') {
             renderSlots();
@@ -263,6 +296,7 @@ function createUI(send, startTutorial, exitTutorial, fire) {
 
     function lesson(progress, p) {
         if (arena.dataset.phase !== 'tutorial') {
+            chat.close();
             arena.dataset.phase = 'tutorial';
             $('lesson').hidden = false;
             scoreboard([p]);
@@ -290,11 +324,11 @@ function createUI(send, startTutorial, exitTutorial, fire) {
         button.onlostpointercapture = () => touch.delete(button.dataset.key);
     });
     function keys(cursors) {
-        for (const key in input) input[key].isDown = !modal.open && (cursors[key].isDown || touch.has(key));
+        for (const key in input) input[key].isDown = !modal.open && !chat.typing() && (cursors[key].isDown || touch.has(key));
         return input;
     }
     window.addEventListener('keydown', e => {
-        if (modal.open || $('detail').open || e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
+        if (modal.open || $('detail').open || e.repeat || e.metaKey || e.ctrlKey || e.altKey || chat.typing()) return;
         unlock();
         const phase = arena.dataset.phase;
         if (e.key === 'Escape' && phase === 'tutorial') exitTutorial();
@@ -310,6 +344,7 @@ function createUI(send, startTutorial, exitTutorial, fire) {
         arena.dataset.phase = 'connecting';
         $('status-label').textContent = text;
         $('retry').hidden = !retry;
+        $('fresh').hidden = !retry;
     }
-    return { showRoom, status, timer, score, showFire, sound, keys, lesson, closeLesson: () => { $('lesson').hidden = true; } };
+    return { showRoom, status, joinError, timer, score, showFire, sound, keys, lesson, closeLesson: () => { $('lesson').hidden = true; } };
 }
