@@ -108,28 +108,78 @@ const Art = (() => {
         box(shade, 6, 54, 50, 5);
     }
 
+    // Tiled uses index 1 for neutral stone, followed by one tile per player.
+    const tileColors = ['stone', ...colors];
+    const tileIndex = (color = 'stone') => tileColors.indexOf(color) + 1;
+
+    function freezeGun() {
+        const ctx = surface(60, 42);
+        ctx.scale(3, 3);
+        const box = boxes(ctx);
+        box(ink, 0, 3, 19, 6);
+        box(ink, 3, 1, 9, 7);
+        box(ink, 15, 2, 5, 8);
+        box(ink, 3, 8, 5, 6);
+        box('#7182ef', 4, 9, 3, 4);
+        box('#1681de', 1, 4, 15, 4);
+        box('#62efff', 4, 2, 7, 6);
+        box('#fff', 5, 2, 5, 1);
+        box('#353a98', 5, 4, 5, 3);
+        box('#fff', 7, 4, 1, 3);
+        box('#fff', 6, 5, 3, 1);
+        box('#fff', 12, 4, 4, 2);
+        box('#24cbff', 16, 3, 3, 6);
+        box('#fff', 17, 3, 2, 3);
+        return ctx.canvas;
+    }
+
+    function ice() {
+        const ctx = surface(60, 72);
+        const box = boxes(ctx);
+        box('#42b5ffee', 0, 5, 60, 63);
+        box('#42b5ffee', 5, 0, 50, 72);
+        ctx.clearRect(4, 5, 52, 60);
+        box('#64efff87', 4, 5, 52, 60);
+        box('#ceffff', 5, 0, 50, 5);
+        box('#ceffff', 1, 5, 4, 48);
+        box('#fff', 8, 9, 13, 4);
+        box('#fff', 8, 12, 4, 7);
+        box('#dcffff', 46, 51, 5, 10);
+        box('#dcffff', 39, 57, 9, 4);
+        return ctx.canvas;
+    }
+
+    function pickup(gun) {
+        const ctx = surface(96, 96);
+        const halo = ctx.createRadialGradient(48, 48, 10, 48, 48, 48);
+        halo.addColorStop(0, '#caffff');
+        halo.addColorStop(.54, '#4be8ff94');
+        halo.addColorStop(1, '#299bff00');
+        ctx.fillStyle = halo;
+        ctx.fillRect(0, 0, 96, 96);
+        const box = boxes(ctx);
+        for (const [x, y] of [[20, 24], [68, 16], [74, 65]]) {
+            box('#ecffff', x - 6, y - 1, 15, 3);
+            box('#ecffff', x, y - 7, 3, 15);
+        }
+        ctx.drawImage(gun, 18, 27);
+        return ctx.canvas;
+    }
+
     function load(game) {
         const tiles = surface(620, 310);
-        // Pre-render all 16 combinations. Each player who has touched a
-        // tile gets a colored stripe, independent of contact order.
-        for (let mask = 0; mask < 16; mask++) {
-            tiles.setTransform(1, 0, 0, 1, mask % 10 * 62, Math.floor(mask / 10) * 62);
-            const stripes = colors.filter((_, i) => mask & (1 << i));
-            if (!stripes.length) drawTile(tiles, 'stone');
-            stripes.forEach((color, i) => {
-                tiles.save();
-                tiles.beginPath();
-                const edge = n => Math.round(n * 62 / stripes.length);
-                tiles.rect(edge(i), 0, edge(i + 1) - edge(i), 62);
-                tiles.clip();
-                drawTile(tiles, color);
-                tiles.restore();
-            });
-        }
+        tileColors.forEach((color, i) => {
+            tiles.setTransform(1, 0, 0, 1, i * 62, 0);
+            drawTile(tiles, color);
+        });
         for (const color of colors) {
             game.cache.addSpriteSheet(color, null, sheets[color], 48, 60, 9);
         }
         game.cache.addImage('tiles', null, tiles.canvas);
+        const gun = freezeGun();
+        game.cache.addImage('freeze-gun', null, gun);
+        game.cache.addImage('pickup', null, pickup(gun));
+        game.cache.addImage('ice', null, ice());
     }
 
     // Chunky outlined lettering with a stepped bevel and offset extrusion.
@@ -247,5 +297,5 @@ const Art = (() => {
         box(dusk, 0, 240, 640, 120);
     }
 
-    return { colors, palettes, portrait, load, title, skyline };
+    return { colors, tileColors, tileIndex, palettes, portrait, load, title, skyline };
 })();

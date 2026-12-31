@@ -1,4 +1,4 @@
-function createUI(send, startTutorial, exitTutorial) {
+function createUI(send, startTutorial, exitTutorial, fire) {
     const $ = id => document.getElementById(id);
     const arena = $('arena');
     const modal = $('game-dialog');
@@ -30,7 +30,8 @@ function createUI(send, startTutorial, exitTutorial) {
     let audio;
     let muted = localStorage.getItem('mute') === '1';
     const effects = { paint: [600, 910, .07], jump: [220, 530, .11], tick: [390, 310, .092],
-        go: [740, 950, .22], finish: [910, 320, .45], tap: [420, 620, .06] };
+        go: [740, 950, .22], finish: [910, 320, .45], tap: [420, 620, .06],
+        pickup: [520, 1480, .24], fire: [1600, 130, .29] };
     function unlock() {
         if (!window.AudioContext || muted) return;
         if (!audio) audio = new AudioContext();
@@ -155,6 +156,10 @@ function createUI(send, startTutorial, exitTutorial) {
             $('slots').appendChild(slot);
         });
         $('seconds').textContent = match.duration + ' sec';
+        $('weapons').disabled = !host;
+        $('weapons').setAttribute('aria-pressed', match.weapons);
+        $('weapons').querySelector('span').textContent = match.weapons ? 'On' : 'Off';
+        $('fire-tip').hidden = !match.weapons;
         $('shorter').hidden = $('longer').hidden = $('start').hidden = !host;
         $('waiting').hidden = host;
         $('waiting').textContent = 'Waiting for ' + match.players[match.host].name;
@@ -163,6 +168,11 @@ function createUI(send, startTutorial, exitTutorial) {
     const changeTime = delta => send('duration', lengths[(lengths.indexOf(match.duration) + delta + lengths.length) % lengths.length]);
     $('shorter').onclick = () => changeTime(-1);
     $('longer').onclick = () => changeTime(1);
+    $('weapons').onclick = () => send('weapons', !match.weapons);
+    $('fire').onclick = fire;
+    function showFire(visible) {
+        if ($('fire').hidden === visible) $('fire').hidden = !visible;
+    }
     $('start').onclick = $('rematch').onclick = () => send('start');
     $('return').onclick = () => send('lobby');
     $('retry').onclick = () => location.reload();
@@ -234,6 +244,7 @@ function createUI(send, startTutorial, exitTutorial) {
         match = next;
         me = match.players[id];
         host = match.host === id;
+        $('gun-guide').hidden = !match.weapons;
         const prev = arena.dataset.phase;
         if (prev !== match.phase) modal.close();
         arena.dataset.phase = match.phase;
@@ -261,10 +272,10 @@ function createUI(send, startTutorial, exitTutorial) {
         $('clock').querySelector('span').textContent = Math.min(6, p.score) + '/6';
         $('step').textContent = step === 3 ? 'Well done!' : 'Tutorial ' + (step + 1) + '/3';
         $('instruction').textContent = [
-            'Use ← and → to move. Each new tile you touch earns one point.',
-            'Hold ↑ to jump higher. Touch the sides of tiles to score, too.',
-            'Reach 6 different tiles. A stripe in your color means you’ve already scored there.',
-            'Everyone can score on the same tile. Touch the most before time runs out to win.'
+            'Use ← and → to move. Touch a rival’s tile to steal it and take their point.',
+            'Hold ↑ to jump higher. Walls and the undersides of platforms count too.',
+            'Turn 6 tiles your color. Each tile you own is worth one point.',
+            'Last touch wins each tile. Own the most when time runs out to win the round!'
         ][step];
         score(p);
     }
@@ -288,6 +299,10 @@ function createUI(send, startTutorial, exitTutorial) {
         const phase = arena.dataset.phase;
         if (e.key === 'Escape' && phase === 'tutorial') exitTutorial();
         if (e.key === 'Escape' && phase === 'playing') $('menu').click();
+        if (e.code === 'Space' && phase === 'playing' && match.weapons && !e.target.closest('aside,header,#stream')) {
+            e.preventDefault();
+            fire();
+        }
         if (e.key === 'Enter' && host && e.target === document.body && ['lobby', 'results'].includes(phase)) send('start');
     });
     function status(text, retry) {
@@ -296,5 +311,5 @@ function createUI(send, startTutorial, exitTutorial) {
         $('status-label').textContent = text;
         $('retry').hidden = !retry;
     }
-    return { showRoom, status, timer, score, sound, keys, lesson, closeLesson: () => { $('lesson').hidden = true; } };
+    return { showRoom, status, timer, score, showFire, sound, keys, lesson, closeLesson: () => { $('lesson').hidden = true; } };
 }

@@ -15,6 +15,7 @@ var lesson = null;
 var generation = 0;
 var roundEnd = 0;
 var full = false;
+var pickupSprite;
 
 function preload() {
     game.stage.disableVisibilityChange = true;
@@ -28,15 +29,19 @@ function create() {
     map = game.add.tilemap('map_basic');
     map.addTilesetImage('map_basic', 'tiles');
     layer = map.createLayer('ground');
-    map.setCollisionBetween(1, 16);
+    map.setCollisionBetween(1, Art.tileColors.length);
     layer.resizeWorld();
-    map.setTileIndexCallback(Array.from({ length: 16 }, (_, i) => i + 1), touchTile, this);
+    pickupSprite = game.add.sprite(0, 0, 'pickup');
+    pickupSprite.anchor.set(.5);
+    pickupSprite.visible = false;
+    map.setTileIndexCallback(Art.tileColors.map((_, i) => i + 1), touchTile, this);
     cursors = game.input.keyboard.createCursorKeys();
 
     // Direct WebSocket keeps the handshake on one Vercel instance.
     socket = io({ transports: ['websocket'] });
     inspector = createInspector(game, socket, { open: options.has('debug'), lag, jitter }, readClientState);
-    ui = createUI(send, startTutorial, exitTutorial);
+    ui = createUI(send, startTutorial, exitTutorial, () => fire(player));
+    socket.on('weapon', applyWeapon);
     socket.on('room', next => {
         const reset = !room || next.round !== room.round || next.phase === 'lobby';
         const handoff = room && room.host !== next.host;
@@ -61,18 +66,57 @@ function create() {
     });
     socket.on('update_moves', simulateLag(data => {
         const remote = players[data.id];
-        if (!lesson && remote && !remote.simulated && room.phase === 'playing' && data.state.round === room.round) {
+        if (!lesson && remote && !remote.simulated && !remote.frozen && room.phase === 'playing' && data.state.round === room.round) {
             remote.movement.push(data.state, performance.now());
         }
     }));
     socket.on('paint', data => {
         if (lesson || !room || room.round !== data.round || !players[data.id]) return;
-        room.tiles[data.index] = data.mask;
-        players[data.id].data.score = data.score;
+        room.tiles[data.index] = data.color;
+        for (const change of [data, data.previous]) {
+            if (!change || !players[change.id]) continue;
+            const p = players[change.id].data;
+            p.score = change.score;
+            ui.score(p);
+        }
         const tile = map.getTile(data.index % map.width, Math.floor(data.index / map.width));
-        paintTile(tile, data.mask);
-        ui.score(players[data.id].data);
+        paintTile(tile, data.color);
     });
+}
+
+function fire(p) {
+    if (!p?.data.armed || p.frozen || lesson || room.phase !== 'playing') return;
+    send('fire', { round: room.round, direction: p.facing, bot: p.data.bot ? p.data.id : undefined });
+}
+
+function applyWeapon(event) {
+    if (!room || event.round !== room.round || room.phase !== 'playing') return;
+    if ('pickup' in event) room.pickup = event.pickup;
+    if (event.collected) {
+        players[event.collected].data.armed = true;
+        if (event.collected === socket.id) ui.sound('pickup');
+    }
+    if (!event.beam) return;
+    players[event.shooter].data.armed = false;
+    if (event.freeze) {
+        const target = players[event.freeze.id];
+        Object.assign(target.data, event.freeze);
+        if (target.simulated) resetTiles(room.tiles);
+    }
+    ui.sound('fire');
+    const { x, y, endX } = event.beam;
+    const ray = game.add.graphics(0, 0);
+    for (const [width, color, alpha] of [[23, 0x228cff, .4], [12, 0x49eaff, .9], [5, 0xffffff, 1]]) {
+        ray.lineStyle(width, color, alpha);
+        ray.moveTo(x, y);
+        ray.lineTo(endX, y);
+    }
+    for (let i = 0; i < 8; i++) {
+        ray.moveTo(endX, y);
+        ray.lineTo(endX + 25 * Math.cos(i * Math.PI / 4), y + 25 * Math.sin(i * Math.PI / 4));
+    }
+    game.add.tween(ray).to({ alpha: 0 }, 270, Phaser.Easing.Linear.None, true)
+        .onComplete.addOnce(() => ray.destroy());
 }
 
 function clearPlayers() {
@@ -80,6 +124,7 @@ function clearPlayers() {
     Object.values(players).forEach(p => p.sprite.destroy());
     players = {};
     player = null;
+    pickupSprite.visible = false;
 }
 
 function syncWorld(reset, handoff) {
@@ -98,17 +143,21 @@ function syncWorld(reset, handoff) {
         p.data = p.sprite.data = data;
         if (p.simulated) p.sprite.body.enable = room.phase === 'playing';
         if (room.phase === 'results') {
+            if (p.gun) p.gun.visible = false;
+            if (p.ice) p.ice.visible = false;
             p.sprite.position.set(data.x, data.y);
             p.animate(0);
         }
     });
     player = players[socket.id];
+    pickupSprite.visible = !!room.pickup;
+    if (room.phase !== 'playing') ui.showFire(false);
     resetTiles(room.tiles);
 }
 
 function resetTiles(tiles) {
     layer.layer.data.forEach(row => row.forEach(tile => {
-        if (tile.index > 0) tile.index = 1 + (tiles[tile.y * map.width + tile.x] || 0);
+        if (tile.index > 0) tile.index = Art.tileIndex(tiles[tile.y * map.width + tile.x]);
     }));
     layer.dirty = true;
 }
@@ -116,8 +165,10 @@ function resetTiles(tiles) {
 function startTutorial() {
     if (!room || room.phase !== 'lobby') return;
     clearPlayers();
-    resetTiles({});
     const data = { ...room.players[socket.id], x: 260, y: 140, score: 0 };
+    // Two rival tiles on the starting ledge let players practice stealing.
+    const rival = Art.colors[(data.slot + 1) % Art.colors.length];
+    resetTiles({ [5 * map.width + 5]: rival, [5 * map.width + 6]: rival });
     player = players[socket.id] = new Player(game, data, true);
     lesson = { moved: false, jumped: false };
     ui.lesson(lesson, data);
@@ -154,27 +205,28 @@ function simulateLag(handler) {
     };
 }
 
-function paintTile(tile, mask) {
-    if (tile.index === mask + 1) return;
-    tile.index = mask + 1;
+function paintTile(tile, color) {
+    const index = Art.tileIndex(color);
+    if (tile.index === index) return;
+    tile.index = index;
     layer.dirty = true;
 }
 
 function touchTile(sprite, tile) {
     const p = sprite.data;
-    const bit = 1 << p.slot;
-    const mask = tile.index - 1;
-    if (!(mask & bit)) {
-        // Predict color immediately. Scores always come from the server in a match.
-        paintTile(tile, mask | bit);
+    const contacts = players[p.id].contacts;
+    if (contacts.has(tile)) return true;
+    contacts.add(tile);
+    if (tile.index !== Art.tileIndex(p.color)) {
+        paintTile(tile, p.color);
         if (!p.bot) ui.sound('paint');
         if (lesson) {
             p.score++;
             ui.lesson(lesson, p);
-        } else {
-            send('paint', { index: tile.y * map.width + tile.x, round: room.round, bot: p.bot ? p.id : undefined });
         }
     }
+    // A rival's capture may still be in flight even if the color looks right.
+    if (!lesson) send('paint', { index: tile.y * map.width + tile.x, round: room.round, bot: p.bot ? p.id : undefined });
     return true;
 }
 
@@ -184,14 +236,26 @@ function update() {
     if (!lesson) {
         if (room.deadline) ui.timer(Math.max(0, Math.ceil((roundEnd - now) / 1000)), room.phase);
         if (room.phase !== 'playing') return;
+        if (room.weapons) {
+            pickupSprite.visible = !!room.pickup;
+            if (room.pickup) {
+                pickupSprite.position.set(room.pickup.x, room.pickup.y + 5 * Math.sin(now / 180));
+                pickupSprite.angle = 7 * Math.sin(now / 300);
+            }
+            const serverTime = room.deadline - (roundEnd - now);
+            for (const p of Object.values(players)) p.updateGear(serverTime);
+            ui.showFire(player.data.armed && !player.frozen);
+        }
     }
     for (const p of Object.values(players)) {
+        if (p.frozen) continue;
         if (!p.simulated) {
             p.updateRemote(now);
             continue;
         }
         game.physics.arcade.collide(p.sprite, layer);
-        const keys = p.bot ? p.bot.input(p.sprite.body, now) : ui.keys(cursors);
+        p.releaseContacts();
+        const keys = p.bot ? p.bot.input(p.sprite.body, now, p.data.armed ? null : room.pickup) : ui.keys(cursors);
         const jumping = keys.up.isDown && p.sprite.body.onFloor();
         if (!p.bot && jumping) ui.sound('jump');
         const state = p.updateLocal(keys, now);
@@ -208,18 +272,20 @@ function update() {
             p.lastSent = state;
             send('update_moves', state);
         }
+        if (p.bot && p.data.armed && p.bot.aim(p, players, now)) fire(p);
     }
 }
 
 // Keep inspector readings independent from the server's snapshot.
 function readClientState() {
-    const state = { players: {}, tiles: {}, phase: lesson ? 'tutorial' : room?.phase, round: room?.round };
+    const state = { players: {}, tiles: {}, phase: lesson ? 'tutorial' : room?.phase, round: room?.round,
+        weapons: room?.weapons, pickup: room?.pickup };
     for (const [id, p] of Object.entries(players)) {
         const samples = p.movement.samples;
         const last = p.simulated ? p.lastSent : samples[samples.length - 1];
         const { color, name, slot, score, bot } = p.data;
         const entry = state.players[id] = {
-            id, color, name, slot, score, bot, local: p === player,
+            id, color, name, slot, score, bot, local: p === player, armed: p.data.armed, frozenUntil: p.data.frozenUntil,
             x: p.sprite.x, y: p.sprite.y, direction: p.direction,
             t: last ? last.t : p.data.t
         };
@@ -237,7 +303,7 @@ function readClientState() {
         }
     }
     layer.layer.data.forEach(row => row.forEach(tile => {
-        if (tile.index > 1) state.tiles[tile.y * map.width + tile.x] = tile.index - 1;
+        if (tile.index > 1) state.tiles[tile.y * map.width + tile.x] = Art.tileColors[tile.index - 1];
     }));
     return state;
 }

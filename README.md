@@ -1,15 +1,21 @@
 # Tile Rush · MoveOrDie.io
 
-Touch as many different tiles as you can before time runs out. Play solo, invite friends or race up to three computer opponents. The game uses Phaser 2, Express and Socket.IO.
+Touch tiles to claim them. Own the most when time runs out to win. Play solo, invite friends or race up to three computer opponents. The game uses Phaser 2, Express and Socket.IO.
 
 ## How to play
 
 1. Open **Tutorial** from the lobby to try moving, jumping and touching six different tiles. Practice stays in your browser. You can return to the lobby anytime, and a host starting a round brings everyone into the game.
 2. Click your name to edit it. **Invite friends** copies the link to the shared lobby. Each browser window uses one of four slots. The crown identifies the host.
-3. The host can add or remove bots, choose a 30-, 60- or 90-second timer and press **Start round**. The three-second countdown gives everyone time to get ready.
+3. The host can add or remove bots, choose a 30-, 60- or 90-second timer, toggle **Weapons** and press **Start round**. The three-second countdown gives everyone time to get ready.
 4. Use **←** and **→** to run. Hold **↑** for a higher jump, push away from a wall to kick off it and press **↓** to fall faster. Touch screens have on-screen controls.
-5. Each new tile you touch earns one point, including the sides and undersides of platforms. A stripe in your color means you have scored on that tile. Multiple players can score on the same tile. Your score never decreases during a round.
+5. The last player to touch a tile owns it, including walls and platform undersides. Each tile in your color is worth one point. Stealing a tile subtracts a point from the previous owner. Step away and touch it again to take it back.
 6. The highest score wins. Tied players share the same rank. The host can choose **Rematch** or **Lobby**. During play, **Esc** opens the menu without pausing the clock.
+
+## Freeze guns
+
+Weapons start off. When enabled, the first freeze gun appears two seconds into a round. A new gun appears on a random platform every 6–10 seconds, replacing any unclaimed pickup.
+
+Run through a floating gun to collect it. Face left or right and press **Space** or tap **Fire**. You get one shot per pickup. The beam stops at the first solid tile or opponent. A hit freezes that player for two seconds, preventing movement, firing and tile captures. Bots can collect and use guns too.
 
 ## Run locally
 
@@ -47,21 +53,22 @@ To follow a jump across the network, open two windows and select the jumping pla
 
 | What to look at | How to read it |
 | --- | --- |
-| Client and Server | Click either column heading to inspect its JSON. The client shows displayed positions, local input, physics and remote movement buffers. The server keeps the roster, positions, timestamps, individual scores, tile masks, round phase and deadline. It forwards velocity and direction without storing them. |
+| Client and Server | Click either column heading to inspect its JSON. The client shows displayed positions, local input, physics and remote movement buffers. The server keeps the roster, positions, timestamps, individual scores, tile colors, weapon state, round phase and deadline. It forwards velocity and direction without storing them. |
 | Highlighted differences | The inspector requests a server sample roughly three times per second. The displayed client state changes between samples. Temporary differences are expected during motion. Check whether they persist after stopping. |
 | Game traffic | The 15-second chart shows incoming messages above the line and outgoing below. Rates cover the last complete second. Sizes measure JSON payload bytes before Socket.IO framing or compression. |
+| Weapons | View lobby settings, pickups, fire requests and hit results. The server resolves shots against the last accepted positions and sends the frozen player's position and thaw time. |
 | Event stream | The newest 300 events are kept locally. Filter by direction or event, click to inspect or copy a payload, or download the filtered events as JSON. Times are UTC. Select **Inspector** to see snapshot traffic, which is excluded from game rates. |
 
 Incoming events are logged before any simulated delay. Use the remote player's buffer and displayed position to see what has actually reached the game. An export may include connection IDs and game state.
 
 ## How multiplayer works
 
-- [public/app.js](public/app.js) loads the map, handles connections and checks contacts. Each tile records blue, yellow, green and pink touches as bits 1, 2, 4 and 8. For example, a mask of 5 means blue and green have both scored there.
+- [public/app.js](public/app.js) loads the map, handles connections and checks contacts. The client predicts tile color on contact. The server resolves captures in arrival order and sends both updated scores on a steal.
 - [public/player.js](public/player.js) applies keyboard input and Arcade Physics to the local player. Each remote player has a sprite driven by received positions.
-- [public/bot.js](public/bot.js) selects new tiles and steers using the same four movement inputs. The host browser runs the bots. If the host leaves, another human takes over. Backgrounding the host tab can slow the bots.
+- [public/bot.js](public/bot.js) targets neutral and rival tiles and steers using the same four movement inputs. The host browser runs the bots. If the host leaves, another human takes over. Backgrounding the host tab can slow the bots.
 - [public/movement.js](public/movement.js) sends position and velocity about 20 times per second while moving, plus changes in direction and the final stop. Receivers buffer 50 ms to smooth uneven arrivals and predict at most 50 ms beyond the newest position during a stall.
 - [public/inspector.js](public/inspector.js) captures game events and compares browser state with snapshots returned to the requesting player.
-- [match.js](match.js) owns the lobby, round clock, per-player scoring and frozen results. [server.js](server.js) relays movement and synchronizes the room. New arrivals can join mid-round. Departures free the slot and clear its stripes. When the last human leaves, the room resets.
+- [match.js](match.js) owns the lobby, round clock, per-player scoring and frozen results. [server.js](server.js) relays movement and synchronizes the room. New arrivals can join mid-round. Departures free the slot and release its tiles. When the last human leaves, the room resets.
 - [public/art.js](public/art.js) draws the pixel art and sprite sheets. [public/ui.js](public/ui.js) handles the lobby, tutorial, scoreboard and results. The locally bundled Outfit font uses the [SIL Open Font License](public/assets/fonts/OFL.txt).
 
 ## Vercel deployment

@@ -3,6 +3,7 @@ function Player(game, data, local) {
     this.simulated = local;
     var sprite = this.sprite = game.add.sprite(data.x, data.y, data.color);
     sprite.data = data;
+    this.facing = data.x < game.width / 2 ? 1 : -1;
     sprite.animations.add('left', [0, 1, 2, 3], 10, true);
     sprite.animations.add('right', [5, 6, 7, 8], 10, true);
     this.animate(0);
@@ -13,7 +14,8 @@ function Player(game, data, local) {
     }
 
     this.movement = new MovementSender();
-    if (data.bot) this.bot = new Bot(layer, data.slot);
+    this.contacts = new Set();
+    if (data.bot) this.bot = new Bot(layer, data.color, this.contacts);
     else {
         var pointer = game.make.graphics(0, 0);
         pointer.lineStyle(3, 0x171534);
@@ -30,6 +32,50 @@ function Player(game, data, local) {
     sprite.body.maxVelocity.x = this.physicsInfo.X_MAX_VELOCITY;
     sprite.body.maxVelocity.y = this.physicsInfo.Y_MAX_VELOCITY;
 }
+
+// Phaser reports the floor every frame. Require separation before another
+// touch so overlapping players cannot continuously reclaim the same tile.
+Player.prototype.releaseContacts = function () {
+    const body = this.sprite.body;
+    for (const tile of this.contacts) {
+        if (body.right < tile.left - 1 || body.x > tile.right + 1 ||
+            body.bottom < tile.top - 1 || body.y > tile.bottom + 1) this.contacts.delete(tile);
+    }
+};
+
+Player.prototype.updateGear = function (serverTime) {
+    const frozen = this.data.frozenUntil > serverTime;
+    if (frozen && !this.ice) {
+        this.ice = this.sprite.addChild(game.make.sprite(-6, -6, 'ice'));
+    }
+    if (this.ice) {
+        this.ice.visible = frozen;
+        const remaining = this.data.frozenUntil - serverTime;
+        this.ice.alpha = remaining < 500 ? .6 + .4 * Math.cos(remaining / 40) : 1;
+    }
+    if (frozen && !this.frozen) {
+        const { x, y } = this.data;
+        this.sprite.position.set(x, y);
+        this.animate(0);
+        if (this.simulated) {
+            this.sprite.body.reset(x, y);
+            this.movement = new MovementSender();
+        } else {
+            this.movement = new RemoteMovement();
+        }
+    }
+    this.frozen = frozen;
+    if (this.simulated) this.sprite.body.enable = !frozen;
+    if (this.data.armed && !this.gun) {
+        this.gun = this.sprite.addChild(game.make.sprite(0, 39, 'freeze-gun'));
+        this.gun.anchor.set(.5);
+    }
+    if (this.gun) {
+        this.gun.visible = this.data.armed && !frozen;
+        this.gun.x = 24 + this.facing * 22;
+        this.gun.scale.set(.62 * this.facing, .62);
+    }
+};
 
 Player.prototype.physicsInfo = {
     RIGHTWARD_ACC: 2100,
@@ -56,6 +102,7 @@ Player.prototype.physicsInfo = {
 Player.prototype.animate = function (direction) {
     if (direction === this.direction) return;
     this.direction = direction;
+    if (direction) this.facing = direction;
     if (direction) {
         this.sprite.animations.play(direction < 0 ? 'left' : 'right');
     } else {

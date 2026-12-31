@@ -11,14 +11,21 @@ app.use(express.static(__dirname + '/public'));
 // Publish on transitions, not every second. The clients render the remaining
 // time locally using the server's clock sample and authoritative deadline.
 function publish() {
-    clearTimeout(timer);
     io.emit('room', match.snapshot(Date.now()));
-    if (match.deadline) {
-        timer = setTimeout(() => {
-            match.advance(Date.now());
-            publish();
-        }, Math.max(0, match.deadline - Date.now()));
-    }
+    schedule();
+}
+
+function schedule() {
+    clearTimeout(timer);
+    if (!match.deadline) return;
+    const next = match.nextDrop ? Math.min(match.nextDrop, match.deadline) : match.deadline;
+    timer = setTimeout(() => {
+        const now = Date.now();
+        if (match.advance(now)) return publish();
+        const drop = match.drop(now);
+        if (drop) io.emit('weapon', drop);
+        schedule();
+    }, Math.max(0, next - Date.now()));
 }
 
 io.on('connection', socket => {
@@ -43,6 +50,13 @@ io.on('connection', socket => {
     socket.on('duration', seconds => {
         if (match.configure(id, seconds)) publish();
     });
+    socket.on('weapons', enabled => {
+        if (match.setWeapons(id, enabled)) publish();
+    });
+    socket.on('fire', data => {
+        const shot = match.fire(id, data, Date.now());
+        if (shot) io.emit('weapon', shot);
+    });
     socket.on('start', () => {
         if (match.start(id, Date.now())) publish();
     });
@@ -61,8 +75,12 @@ io.on('connection', socket => {
         socket.emit('debug_snapshot', { request, ...match.snapshot(now) });
     });
     socket.on('update_moves', state => {
-        const move = match.move(id, state, Date.now());
-        if (move) socket.broadcast.emit('update_moves', move);
+        const now = Date.now();
+        const move = match.move(id, state, now);
+        if (!move) return;
+        socket.broadcast.emit('update_moves', move);
+        const pickup = match.collect(move.id, now);
+        if (pickup) io.emit('weapon', pickup);
     });
     socket.on('paint', data => {
         const change = match.paint(id, data, Date.now());
