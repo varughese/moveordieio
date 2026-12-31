@@ -119,6 +119,25 @@ const Arenas = (() => {
         return Array.from(get(id).rows.join(''), cell => cell === '#' ? 1 : 0);
     }
 
+    // Restore the entire board from a room snapshot. The lobby, tutorial and
+    // matches share one layer, so neither its old indices nor a cached map ID
+    // can tell us which cells should be solid at the start of a round.
+    function applyLayout(layer, id, owners, tileIndex) {
+        const arena = get(id);
+        layer.layer.data.forEach((row, y) => row.forEach((tile, x) => {
+            if (arena.rows[y][x] === '#') {
+                tile.index = tileIndex(owners[y * row.length + x]);
+                tile.setCollision(true, true, true, true);
+            } else {
+                tile.index = -1;
+                tile.resetCollision();
+            }
+        }));
+        layer.map.calculateFaces(layer.index);
+        layer.dirty = true;
+        return arena.id;
+    }
+
     function preview(canvas, id) {
         const arena = get(id);
         const unit = 8;
@@ -150,7 +169,7 @@ const Arenas = (() => {
         });
     }
 
-    return { list, get, ground, preview };
+    return { list, get, ground, applyLayout, preview };
 })();
 
 if (typeof module !== 'undefined') module.exports = Arenas;

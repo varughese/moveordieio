@@ -114,7 +114,7 @@ function applyWeapon(event) {
     Powerups.apply(room.players, event);
     if (event.collected === socket.id) ui.sound('pickup');
     if (!event.beam) return;
-    if (event.freeze && players[event.freeze.id]?.simulated) resetTiles(room.tiles);
+    if (event.freeze && players[event.freeze.id]?.simulated) loadArena(room.map, room.tiles);
     for (const change of event.paints || []) applyPaint(change);
     ui.sound('fire');
     GearArt.shot(game, event);
@@ -130,7 +130,7 @@ function clearPlayers() {
 
 function syncWorld(reset, handoff) {
     if (reset) clearPlayers();
-    loadArena(room.map);
+    loadArena(room.map, room.tiles);
     if (handoff || Object.keys(players).some(id => players[id].data.revision !== room.players[id]?.revision)) generation++;
     Object.keys(players).forEach(id => {
         if (!room.players[id] || players[id].data.revision !== room.players[id].revision || (handoff && players[id].data.bot)) {
@@ -154,28 +154,10 @@ function syncWorld(reset, handoff) {
     player = players[socket.id];
     pickupSprite.visible = !!room.pickup;
     if (room.phase !== 'playing') ui.showFire(false);
-    resetTiles(room.tiles);
 }
 
-function loadArena(id) {
-    if (id === activeMap) return;
-    activeMap = id;
-    const ground = Arenas.ground(id);
-    layer.layer.data.forEach(row => row.forEach(tile => {
-        const solid = ground[tile.y * map.width + tile.x];
-        tile.index = solid ? 1 : -1;
-        if (solid) tile.setCollision(true, true, true, true);
-        else tile.resetCollision();
-    }));
-    map.calculateFaces(0);
-    layer.dirty = true;
-}
-
-function resetTiles(tiles) {
-    layer.layer.data.forEach(row => row.forEach(tile => {
-        if (tile.index > 0) tile.index = Art.tileIndex(tiles[tile.y * map.width + tile.x]);
-    }));
-    layer.dirty = true;
+function loadArena(id, owners) {
+    activeMap = Arenas.applyLayout(layer, id, owners, Art.tileIndex);
 }
 
 // Phaser 2.6 floors frame timestamps to integer milliseconds. Start each
@@ -189,11 +171,10 @@ function startTutorial() {
     if (!room || room.phase !== 'lobby') return;
     alignPhysicsClock();
     clearPlayers();
-    loadArena('classic');
     const data = { ...room.players[socket.id], team: null, x: 260, y: 140, score: 0 };
     // Two rival tiles on the starting ledge let players practice stealing.
     const rival = Art.colors[(data.slot + 1) % Art.colors.length];
-    resetTiles({ [5 * map.width + 5]: rival, [5 * map.width + 6]: rival });
+    loadArena('classic', { [5 * map.width + 5]: rival, [5 * map.width + 6]: rival });
     player = players[socket.id] = new Player(game, data, true);
     lesson = { moved: false, jumped: false };
     ui.lesson(lesson, data);
@@ -309,7 +290,7 @@ function update() {
 // Keep inspector readings independent from the server's snapshot.
 function readClientState() {
     const state = { players: {}, tiles: {}, code: room?.code, phase: lesson ? 'tutorial' : room?.phase, round: room?.round,
-        map: room?.map, mode: room?.mode, weapons: room?.weapons, pickup: room?.pickup };
+        map: room && activeMap, mode: room?.mode, weapons: room?.weapons, pickup: room?.pickup };
     for (const [id, p] of Object.entries(players)) {
         const samples = p.movement.samples;
         const last = p.simulated ? p.lastSent : samples[samples.length - 1];

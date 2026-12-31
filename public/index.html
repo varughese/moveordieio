@@ -92,7 +92,12 @@
         <div id="playfield">
             <div id="world"></div>
             <div id="hud"><div id="scores"></div><div id="team-scores"></div><div id="clock"><svg><use href="#time-icon"/></svg><span></span></div></div>
-            <div id="countdown" aria-live="polite"></div>
+            <div id="countdown" aria-live="polite">
+                <svg viewBox="0 0 250 120">
+                    <text id="countdown-number" x="125" y="93" text-anchor="middle" font-size="100"></text>
+                </svg>
+                <span id="countdown-map"></span>
+            </div>
             <div id="lesson" hidden>
                 <b id="step"></b><span id="instruction"></span>
                 <button id="exit-lesson">Back to lobby</button>

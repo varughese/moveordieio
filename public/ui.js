@@ -374,7 +374,7 @@ function createUI(send, startTutorial, exitTutorial, fire, chat) {
         const remaining = countdown ? match.duration : seconds;
         $('clock').classList.toggle('urgent', remaining <= 10);
         $('clock').querySelector('span').textContent = Math.floor(remaining / 60) + ':' + String(remaining % 60).padStart(2, '0');
-        if (countdown) $('countdown').textContent = seconds || 'GO!';
+        if (countdown) $('countdown-number').textContent = seconds || 'GO!';
         if (seconds && (countdown || seconds <= 5)) sound('tick');
     }
 
@@ -405,6 +405,7 @@ function createUI(send, startTutorial, exitTutorial, fire, chat) {
             if (prev !== 'results') sound('finish');
         } else {
             scoreboard(Object.values(match.players));
+            if (match.phase === 'countdown') $('countdown-map').textContent = Arenas.get(match.map).name;
             if (prev === 'countdown' && match.phase === 'playing') sound('go');
             timer(Math.max(0, Math.ceil((match.deadline - match.now) / 1000)), match.phase);
         }

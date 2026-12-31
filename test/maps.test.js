@@ -9,6 +9,36 @@ test('map ids are unique and Classic keeps the original Tiled layout', () => {
     assert.deepEqual(Arenas.ground('classic'), classic.layers.find(l => l.name === 'ground').data);
 });
 
+test('round snapshots replace stale geometry, collision flags and paint on a reused layer', () => {
+    const data = Arenas.get('classic').rows.map(row => Array.from(row, () => ({
+        setCollision(...sides) { this.solid = sides.length === 4 && sides.every(Boolean); },
+        resetCollision() { this.solid = false; }
+    })));
+    let rebuilt = 0;
+    const layer = {
+        index: 0, layer: { data },
+        map: { calculateFaces(index) { assert.equal(index, 0); rebuilt++; } }
+    };
+    const tileIndex = color => color === 'blue' ? 2 : 1;
+    const tiles = data.flat();
+    for (const id of ['classic', 'orbit', 'orbit', 'crown', 'switchback', 'chimes', 'classic']) {
+        // A missing platform and a phantom block must heal even on a rematch.
+        data[0][0].index = -1;
+        data[0][0].solid = false;
+        data[1][2].index = 2;
+        data[1][2].solid = true;
+        layer.dirty = false;
+        const before = rebuilt;
+        const paint = { 1: 'blue', 29: 'blue' };
+        assert.equal(Arenas.applyLayout(layer, id, paint, tileIndex), id);
+        const ground = Arenas.ground(id);
+        assert.deepEqual(tiles.map(t => t.solid), ground.map(Boolean));
+        assert.deepEqual(tiles.map(t => t.index), ground.map((on, i) => on ? tileIndex(paint[i]) : -1));
+        assert.equal(rebuilt, before + 1);
+        assert.equal(layer.dirty, true);
+    }
+});
+
 for (const arena of Arenas.list) {
     test(arena.name + ' has four clear spawns and enclosed playable bounds', () => {
         const { rows, spawns } = arena;
