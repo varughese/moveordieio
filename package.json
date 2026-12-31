@@ -1,17 +1,16 @@
 {
   "name": "moveordieio",
   "version": "1.0.0",
-  "description": "HTML5 Clone of Move Or Die with Javascript, built on Phaser game engine",
-  "main": "server.js",
+  "description": "Tile Rush multiplayer platform game with Phaser and Cloudflare Durable Objects",
+  "private": true,
   "engines": {
     "node": "22.x"
   },
   "scripts": {
     "test": "node --test",
-    "start": "node server.js",
-    "simpstart": "http-server public",
-    "livereload": "livereload public",
-    "dev": "start nodemon server.js && start npm run livereload"
+    "start": "wrangler dev --local --ip 127.0.0.1 --port 8080",
+    "dev": "npm start",
+    "deploy": "wrangler deploy"
   },
   "repository": {
     "type": "git",
@@ -23,19 +22,12 @@
     "url": "https://github.com/varughese/moveordieio/issues"
   },
   "homepage": "https://github.com/varughese/moveordieio#readme",
-  "dependencies": {
-    "express": "^4.15.2",
-    "phaser": "^2.6.2",
-    "socket.io": "^1.7.3"
-  },
   "jshintConfig": {
     "browser": true,
     "node": false,
     "es5": true
   },
   "devDependencies": {
-    "http-server": "^0.10.0",
-    "livereload": "^0.6.2",
-    "socket.io-client": "^1.7.4"
+    "wrangler": "4.158.0"
   }
 }

@@ -70,7 +70,7 @@ function createUI(send, startTutorial, exitTutorial, fire, chat) {
     function dialog(title, panel) {
         chat.close();
         $('dialog-heading').textContent = title;
-        for (const id of ['guide', 'rename-form', 'share-link', 'join-form']) $(id).hidden = id !== panel;
+        for (const id of ['guide', 'rename-form', 'share-link', 'join-form', 'options']) $(id).hidden = id !== panel;
         modal.showModal();
     }
     function editName() {
@@ -138,8 +138,55 @@ function createUI(send, startTutorial, exitTutorial, fire, chat) {
     $('fresh').onclick = $('new-lobby').onclick = $('leave-game').onclick = () => {
         const url = new URL(location.href);
         url.searchParams.delete('room');
+        send('leave');
         location.assign(url);
     };
+
+    function choose(kind, items) {
+        const maps = kind === 'map';
+        const options = $('options');
+        options.className = maps ? 'maps' : 'modes';
+        options.replaceChildren();
+        for (const item of items) {
+            const button = node('button');
+            button.setAttribute('aria-pressed', item.id === match[kind]);
+            if (maps) {
+                const preview = node('canvas');
+                Arenas.preview(preview, item.id);
+                button.appendChild(preview);
+            }
+            button.appendChild(node('b', '', item.name));
+            if (item.description) button.appendChild(node('span', '', item.description));
+            button.onclick = () => {
+                send(kind, item.id);
+                modal.close();
+            };
+            options.appendChild(button);
+        }
+        if (maps) {
+            const random = node('button', 'random-map');
+            random.append(node('strong', '', '?'), node('b', '', 'Surprise me'));
+            random.onclick = () => {
+                const others = items.filter(item => item.id !== match.map);
+                send('map', others[Math.floor(Math.random() * others.length)].id);
+                modal.close();
+            };
+            options.appendChild(random);
+        }
+        dialog(maps ? 'Choose a map' : 'Choose a mode', 'options');
+    }
+    $('choose-map').onclick = () => choose('map', Arenas.list);
+    $('choose-mode').onclick = () => choose('mode', Teams.list);
+    for (const kind of Powerups.kinds) {
+        const item = Powerups.items[kind];
+        const line = node('div');
+        const copy = node('div');
+        const name = node('strong', '', item.name);
+        name.style.color = item.color;
+        copy.append(name, node('span', '', item.description));
+        line.append(GearArt.icon(kind), copy);
+        $('items-list').appendChild(line);
+    }
 
     function renderSlots() {
         const roster = Object.values(match.players);
@@ -155,6 +202,12 @@ function createUI(send, startTutorial, exitTutorial, fire, chat) {
                 if (p.id === match.host) {
                     tag.prepend(icon('crown'));
                     tag.title = 'Lobby host';
+                }
+                const side = Teams.info(p.team, match.mode);
+                if (side) {
+                    const team = node('span', 'side', side.name);
+                    tint(team, side.color);
+                    tag.appendChild(team);
                 }
                 slot.appendChild(tag);
             }
@@ -185,6 +238,10 @@ function createUI(send, startTutorial, exitTutorial, fire, chat) {
             slot.append(Art.portrait(color), pad, label);
             $('slots').appendChild(slot);
         });
+        $('choose-map').disabled = $('choose-mode').disabled = !host;
+        $('choose-map').querySelector('b').textContent = Arenas.get(match.map).name;
+        $('choose-mode').querySelector('b').textContent = Teams.get(match.mode).name;
+        Arenas.preview($('mini-map'), match.map);
         $('seconds').textContent = match.duration + ' sec';
         $('weapons').disabled = !host;
         $('weapons').setAttribute('aria-pressed', match.weapons);
@@ -200,8 +257,29 @@ function createUI(send, startTutorial, exitTutorial, fire, chat) {
     $('longer').onclick = () => changeTime(1);
     $('weapons').onclick = () => send('weapons', !match.weapons);
     $('fire').onclick = fire;
+    let held, effectsLabel;
     function showFire(visible) {
         if ($('fire').hidden === visible) $('fire').hidden = !visible;
+        if (!visible) held = null;
+    }
+    function showGear(data, now) {
+        showFire(data.armed && data.frozenUntil <= now);
+        if (!held && !$('fire').hidden) {
+            held = data.weapon;
+            $('held').replaceChildren(GearArt.icon(held));
+            $('fire-name').textContent = Powerups.items[held].name;
+        }
+        const labels = [];
+        for (const [key, label] of [['frozen', 'Frozen'], ['slow', 'Goo'], ['speed', 'Turbo'], ['shield', 'Shield']]) {
+            const left = Math.ceil((data[key + 'Until'] - now) / 1000);
+            if (left > 0) labels.push(label + ' ' + left + 's');
+        }
+        const summary = labels.join(' · ');
+        if (summary !== effectsLabel) {
+            effectsLabel = summary;
+            $('effects').hidden = !summary;
+            $('effects').textContent = summary;
+        }
     }
     $('start').onclick = $('rematch').onclick = () => send('start');
     $('return').onclick = () => send('lobby');
@@ -209,7 +287,19 @@ function createUI(send, startTutorial, exitTutorial, fire, chat) {
     $('help').onclick = startTutorial;
     $('exit-lesson').onclick = exitTutorial;
 
+    function teamScores(roster) {
+        const list = $('team-scores');
+        list.replaceChildren();
+        if (arena.dataset.phase === 'tutorial') return;
+        for (const side of Teams.standings(roster, match.mode)) {
+            const el = node('div', 'side ' + side.id);
+            tint(el, side.color);
+            el.append(node('span', '', side.name), node('b', '', side.score));
+            list.appendChild(el);
+        }
+    }
     function scoreboard(roster) {
+        teamScores(roster);
         const list = $('scores');
         list.replaceChildren();
         const sorted = roster.slice().sort((a, b) => a.slot - b.slot);
@@ -221,6 +311,12 @@ function createUI(send, startTutorial, exitTutorial, fire, chat) {
                 tint(el, p.color);
                 el.append(Art.portrait(p.color), node('span', 'handle', p.name));
                 if (p.bot || p.id === me.id) el.appendChild(node('small', '', p.bot ? 'CPU' : 'YOU'));
+                const side = Teams.info(p.team, match.mode);
+                if (side) {
+                    const team = node('small', 'side', side.name);
+                    tint(team, side.color);
+                    el.appendChild(team);
+                }
                 const total = node('b', '', p.score);
                 total.id = 'points-' + p.slot;
                 el.appendChild(total);
@@ -236,12 +332,14 @@ function createUI(send, startTutorial, exitTutorial, fire, chat) {
         const el = $('points-' + p.slot);
         if (!el || el.textContent === String(p.score)) return;
         el.textContent = p.score;
+        if (p.team) teamScores(Object.values(match.players));
         el.classList.add('pulse');
         el.onanimationend = () => el.classList.remove('pulse');
     }
 
     function results() {
-        const ranking = match.results;
+        const sides = Teams.standings(match.results, match.mode);
+        const ranking = sides.length ? sides : match.results;
         const first = ranking[0];
         const draw = ranking[1] && first.score === ranking[1].score;
         $('winner').textContent = ranking.length === 1 ? 'Time’s up!' : draw ? 'It’s a tie!' :
@@ -251,8 +349,15 @@ function createUI(send, startTutorial, exitTutorial, fire, chat) {
             const rank = ranking.findIndex(r => r.score === p.score) + 1;
             const row = node('div', 'rank', '#' + rank);
             tint(row, p.color);
-            row.append(Art.portrait(p.color), node('span', '', p.name), node('b', '', p.score + (p.score === 1 ? ' tile' : ' tiles')));
+            if (!p.members) row.appendChild(Art.portrait(p.color));
+            row.append(node('span', '', p.name), node('b', '', p.score + (p.score === 1 ? ' tile' : ' tiles')));
             $('ranking').appendChild(row);
+            for (const member of p.members || []) {
+                const detail = node('div', 'rank member');
+                tint(detail, member.color);
+                detail.append(Art.portrait(member.color), node('span', '', member.name), node('b', '', member.score));
+                $('ranking').appendChild(detail);
+            }
         });
         $('return').hidden = $('rematch').hidden = !host;
         $('waiting-next').hidden = host;
@@ -276,6 +381,11 @@ function createUI(send, startTutorial, exitTutorial, fire, chat) {
         me = match.players[id];
         host = match.host === id;
         $('gun-guide').hidden = !match.weapons;
+        $('mode-guide').textContent = Arenas.get(match.map).name + ' · ' + Teams.get(match.mode).description;
+        if (match.phase !== 'playing' || !match.weapons) {
+            $('effects').hidden = true;
+            effectsLabel = '';
+        }
         const prev = arena.dataset.phase;
         if (prev !== match.phase) modal.close();
         if (prev !== match.phase && match.phase === 'countdown') chat.close();
@@ -346,5 +456,5 @@ function createUI(send, startTutorial, exitTutorial, fire, chat) {
         $('retry').hidden = !retry;
         $('fresh').hidden = !retry;
     }
-    return { showRoom, status, joinError, timer, score, showFire, sound, keys, lesson, closeLesson: () => { $('lesson').hidden = true; } };
+    return { showRoom, status, joinError, timer, score, showFire, showGear, sound, keys, lesson, closeLesson: () => { $('lesson').hidden = true; } };
 }

@@ -1,0 +1,23 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "moveordieio",
+  "main": "cloudflare/worker.js",
+  "compatibility_date": "2026-05-01",
+  "workers_dev": true,
+  "routes": [
+    { "pattern": "games.matv.fun/*", "zone_name": "matv.fun" }
+  ],
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "run_worker_first": ["/", "/tiles", "/tiles/*", "/ws"]
+  },
+  "durable_objects": {
+    "bindings": [
+      { "name": "LOBBIES", "class_name": "GameLobby" }
+    ]
+  },
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["GameLobby"] }
+  ]
+}

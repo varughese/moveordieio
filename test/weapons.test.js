@@ -46,6 +46,7 @@ test('a single pickup arms one shooter, a hit freezes only the nearest opponent 
     const m = game();
     m.join('c');
     const { pickup } = m.drop(5000);
+    pickup.kind = 'freeze';
     assert.equal(m.collect('a', 5010), undefined);
     Object.assign(m.players.a, { x: pickup.x - 24, y: pickup.y - 30 });
     assert.equal(m.collect('a', 5020).collected, 'a');

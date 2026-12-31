@@ -2,11 +2,11 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
   "outputDirectory": "public",
-  "functions": {
-    "api/game.js": { "maxDuration": 300 }
-  },
-  "rewrites": [
-    { "source": "/socket.io/", "destination": "/api/game" },
-    { "source": "/socket.io/:path*", "destination": "/api/game" }
+  "redirects": [
+    {
+      "source": "/:path*",
+      "destination": "https://games.matv.fun/tiles/:path*",
+      "permanent": false
+    }
   ]
 }

@@ -1,0 +1,7 @@
+# The game renders its own art. Keep the legacy design assets out of production.
+assets/sprites/
+assets/*.tmx
+assets/*.png
+!assets/star.png
+**/Thumbs.db
+**/.DS_Store

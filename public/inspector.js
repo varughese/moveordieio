@@ -35,7 +35,7 @@ class TrafficLog {
             if (flow !== 'all' && flow !== event.flow) return false;
             if (kind === 'game') return event.name !== 'debug_snapshot';
             if (kind === 'weapon') return ['weapon', 'weapons', 'fire'].includes(event.name);
-            if (kind === 'room') return ['room', 'bot', 'rename', 'start', 'lobby', 'duration', 'game_full', 'join_lobby', 'lobby_missing'].includes(event.name);
+            if (kind === 'room') return ['room', 'bot', 'rename', 'start', 'lobby', 'duration', 'game_full', 'join_lobby', 'lobby_missing', 'map', 'mode'].includes(event.name);
             return kind === 'all' || kind === event.name;
         });
     }
@@ -74,8 +74,8 @@ function createInspector(game, socket, options, readClientState) {
         dirty = true;
     }
 
-    // Observe messages at the Socket.IO boundary, before simulated movement delay.
-    ['room', 'game_full', 'lobby_missing', 'paint', 'update_moves', 'weapon'].forEach(name => {
+    // Observe decoded WebSocket messages, before simulated movement delay.
+    ['room', 'connect', 'disconnect', 'game_full', 'lobby_missing', 'paint', 'update_moves', 'weapon'].forEach(name => {
         socket.on(name, data => capture('in', name, data));
     });
 
@@ -105,7 +105,7 @@ function createInspector(game, socket, options, readClientState) {
         const connected = socket.connected;
         $('connection').classList.toggle('online', connected);
         $('connection').textContent = connected ?
-            (socket.io.engine.transport.name === 'websocket' ? 'WebSocket' : 'Polling') : 'Offline';
+            'WebSocket' : 'Offline';
         $('fps').textContent = game.time.fps || '—';
         if (now - receivedAt > 2000 && latest) resetServer();
         if (connected && now >= nextRequest && (!request || now - request > 2000)) {
@@ -196,13 +196,17 @@ function createInspector(game, socket, options, readClientState) {
     }
 
     const notes = {
+        connect: 'The Worker confirmed this player’s seat and lobby.',
+        disconnect: 'The browser reported this WebSocket close code. A disconnected seat is reserved for 15 seconds.',
         update_moves: 'The server keeps x, y and the sender’s timestamp t. It relays vx, vy and direction to other players without storing them.',
         paint: 'Last touch wins. A capture gives the new owner one point. On a steal, previous includes the former owner’s updated score.',
         room: 'The server shares players, scores, tile colors and the round deadline on lobby changes and round transitions.',
         start: 'The host requests a countdown.',
         lobby: 'The host returns everyone to the lobby.',
         bot: 'The host toggles a computer player in the selected slot.',
-        weapons: 'The host turns freeze gun drops on or off for the lobby.',
+        weapons: 'The host toggles equipment drops for the lobby.',
+        mode: 'The host selects the team rules.',
+        map: 'The host selects an arena.',
         fire: 'The client sends a direction. The server checks ammunition and traces the shot.',
         weapon: 'The server places and awards pickups. A hit includes a position and a thaw time on the server clock.',
         duration: 'The host selects the round length in seconds.',
@@ -214,6 +218,8 @@ function createInspector(game, socket, options, readClientState) {
     };
 
     function summary({ name, data, flow }) {
+        if (name === 'connect') return 'Lobby ' + data.code;
+        if (name === 'disconnect') return 'Close code ' + data.code;
         if (name === 'update_moves') {
             const p = data.state || data;
             const sender = client.players[data.id || p.bot];
@@ -224,8 +230,9 @@ function createInspector(game, socket, options, readClientState) {
             'tile ' + data.index + '   ' + data.color + '   score ' + data.score;
         if (name === 'fire') return data.direction < 0 ? 'Fire left' : 'Fire right';
         if (name === 'weapon') {
-            if (data.beam) return data.freeze ? 'Freeze hit' : 'Freeze shot';
-            return data.collected ? 'Gun collected' : 'Gun dropped';
+            const gear = Powerups.items[data.kind || data.pickup?.kind]?.name || 'Gear';
+            if (data.beam) return gear + (data.blocked ? ' blocked' : data.beam.hit ? ' hit' : ' fired');
+            return gear + (data.collected ? ' collected' : ' dropped');
         }
         if (name === 'room' || (name === 'debug_snapshot' && flow === 'in')) {
             return data.code + ' · ' + data.phase + ' · ' + Object.values(data.players).map(p => p.name + ' ' + p.score).join(', ');

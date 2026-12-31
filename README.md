@@ -1,41 +1,61 @@
 # Tile Rush · MoveOrDie.io
 
-Touch tiles to claim them. Own the most when time runs out to win. Play solo, invite friends or race up to three computer opponents. The game uses Phaser 2, Express and Socket.IO.
+Touch tiles to claim them. Own the most when time runs out to win. Play solo, invite friends or race up to three computer opponents. The game uses Phaser 2, native WebSockets and Cloudflare Durable Objects.
 
 ## Play with friends
 
-1. Open [Tile Rush](https://moveordieio.vercel.app/) to create a lobby. The host has a crown and can add bots. Leave one open slot per friend.
+1. Open [Tile Rush](https://games.matv.fun/tiles/) to create a lobby. The host has a crown and can add bots. Leave one open slot per friend.
 2. Click the six-character **Code** to copy it or choose **Copy link** to share a direct invite. The invite omits your debugging and lag settings.
 3. Friends can open that link or choose **Join by code** in their own lobby. Codes ignore case. A full lobby or a typo leaves the current seat intact. To leave, select **Create a new lobby** in the join dialog or use the round menu.
-4. Open **Chat** or press **T** to type, **Enter** to send and **Esc** to close. During a match the clock keeps running. Chat is shared with everyone in the lobby, including late arrivals. The server keeps up to 40 messages in memory and clears them when the last person leaves. Messages are limited to 200 characters and five per five seconds per connection.
+4. Open **Chat** or press **T** to type, **Enter** to send and **Esc** to close. During a match the clock keeps running. Chat is shared with everyone in the lobby, including late arrivals. The server keeps up to 40 messages per lobby and clears them when the last person leaves. Messages are limited to 200 characters and five per five seconds per connection.
 
 ## How to play
 
 1. Open **Tutorial** from the lobby to try moving, jumping and touching six different tiles. Practice stays in your browser. You can return to the lobby anytime, and a host starting a round brings everyone into the game.
 2. Click your name to edit it. Each player or bot uses one of four slots. Multiple players can share the same Wi-Fi.
-3. The host can add or remove bots, choose a 30-, 60- or 90-second timer, toggle **Weapons** and press **Start round**. The three-second countdown gives everyone time to get ready.
+3. The host can add or remove bots, select a map and mode, choose a 30-, 60- or 90-second timer, toggle **Weapons** and press **Start round**. The three-second countdown gives everyone time to get ready.
 4. Use **←** and **→** to run. Hold **↑** for a higher jump, push away from a wall to kick off it and press **↓** to fall faster. Touch screens have on-screen controls.
 5. The last player to touch a tile owns it, including walls and platform undersides. Each tile in your color is worth one point. Stealing a tile subtracts a point from the previous owner. Step away and touch it again to take it back.
 6. The highest score wins. Tied players share the same rank. The host can choose **Rematch** or **Lobby**. During play, **Esc** opens the menu without pausing the clock.
 
-## Freeze guns
+## Arenas and teams
 
-Weapons start off. When enabled, the first freeze gun appears two seconds into a round. A new gun appears on a random platform every 6–10 seconds, replacing any unclaimed pickup.
+Select **Map** to preview Classic, Crown Peaks, Switchback, Orbit or Wind Chimes. **Surprise me** picks a different arena. The tutorial always uses Classic and restores the selected map on exit.
 
-Run through a floating gun to collect it. Face left or right and press **Space** or tap **Fire**. You get one shot per pickup. The beam stops at the first solid tile or opponent. A hit freezes that player for two seconds, preventing movement, firing and tile captures. Bots can collect and use guns too.
+| Mode | How to win |
+| --- | --- |
+| Free for all | Each player competes for the most tiles. |
+| Duos | Sky and Sun alternate occupied seats, including bots. Score more tiles as a team. |
+| One vs all | The host plays solo against the combined score of everyone else. |
+
+Each runner keeps their color and individual score. Taking a teammate’s tile moves one point between teammates without changing the total. Shots pass through teammates.
+
+## Weapons and power-ups
+
+The host can turn **Weapons** on in the lobby. The first item appears two seconds into a round. A different item drops on a random platform every 6–10 seconds and replaces any unclaimed pickup. Bots also collect and use items.
+
+Run through an item to collect it. Carry one weapon at a time. Press **Space** or tap **Fire** to use it once. Guns fire horizontally and stop at the first wall or opponent. Boots and shields activate on contact, even if you already have a weapon.
+
+| Item | Effect |
+| --- | --- |
+| Freeze gun | Stops a rival from moving, firing or scoring for two seconds. |
+| Goo gun | Halves a rival’s running speed for three seconds. |
+| Paint bomb | Claims up to eight nearby exposed tiles. |
+| Turbo boots | Clear goo and increase running speed by 40% for six seconds. |
+| Shield | Clears goo and blocks freeze and goo shots for seven seconds. |
 
 ## Run locally
 
 Tested with Node.js 22. From the repository root, run
 
 ```sh
-npm install
+npm ci
 npm start
 ```
 
 Open [the game](http://127.0.0.1:8080/) in a browser. Keep the host window visible when playing against bots.
 
-The Node server serves both the game and Socket.IO. A static file server alone cannot run multiplayer. Set `HOST=127.0.0.1` to listen only on loopback or set `PORT` to change the default port of 8080.
+Wrangler runs the Worker, static assets and SQLite-backed lobbies locally. Local games are isolated from production. To change the port, use `npm start -- --port 8787`.
 
 ## Test multiplayer lag
 
@@ -49,9 +69,8 @@ The Node server serves both the game and Socket.IO. A static file server alone c
 | `?debug` | Opens the network inspector with live traffic, player state, FPS, transport and round-trip time. |
 | `?lag=100&jitter=30` | Adds 70–130 ms of artificial delay to incoming movement in this window, preserving message order. Local controls, tile messages and the RTT measurement are unaffected. |
 | `?physics` | Shows Phaser's local physics overlay. |
-| `?livereload` | Connects to the optional local LiveReload server started with `npm run livereload`. |
 
-Run `npm test` for movement and multiplayer regression tests. The integration test starts its own server on a temporary loopback port.
+Run `npm test` for gameplay and multiplayer regression tests. The integration tests start local Workers on temporary ports with separate storage. They cover room isolation, WebSocket delivery, score transfers, chat and resuming a match after a runtime restart.
 
 ## Network inspector
 
@@ -63,8 +82,8 @@ To follow a jump across the network, open two windows and select the jumping pla
 | --- | --- |
 | Client and Server | Click either column heading to inspect its JSON. The client shows displayed positions, local input, physics and remote movement buffers. The server keeps the roster, positions, timestamps, individual scores, tile colors, weapon state, round phase and deadline. It forwards velocity and direction without storing them. |
 | Highlighted differences | The inspector requests a server sample roughly three times per second. The displayed client state changes between samples. Temporary differences are expected during motion. Check whether they persist after stopping. |
-| Game traffic | The 15-second chart shows incoming messages above the line and outgoing below. Rates cover the last complete second. Sizes measure JSON payload bytes before Socket.IO framing or compression. |
-| Weapons | View lobby settings, pickups, fire requests and hit results. The server resolves shots against the last accepted positions and sends the frozen player's position and thaw time. |
+| Game traffic | The 15-second chart shows incoming messages above the line and outgoing below. Rates cover the last complete second. Sizes measure JSON payload bytes before the event envelope, WebSocket framing or compression. |
+| Weapons | View lobby settings, pickups, fire requests and hit results. The server resolves shots against the last accepted positions and broadcasts hit results, effect deadlines and paint transfers. |
 | Event stream | The newest 300 events are kept locally. Filter by direction or event, click to inspect or copy a payload, or download the filtered events as JSON. Times are UTC. Select **Inspector** to see snapshot traffic, which is excluded from game rates. |
 
 Incoming events are logged before any simulated delay. Use the remote player's buffer and displayed position to see what has actually reached the game. An export may include lobby codes, connection IDs and game state. Chat messages stay out of snapshots and diagnostic exports.
@@ -76,15 +95,43 @@ Incoming events are logged before any simulated delay. Use the remote player's b
 - [public/bot.js](public/bot.js) targets neutral and rival tiles and steers using the same four movement inputs. The host browser runs the bots. If the host leaves, another human takes over. Backgrounding the host tab can slow the bots.
 - [public/movement.js](public/movement.js) sends position and velocity about 20 times per second while moving, plus changes in direction and the final stop. Receivers buffer 50 ms to smooth uneven arrivals and predict at most 50 ms beyond the newest position during a stall.
 - [public/inspector.js](public/inspector.js) captures game events and compares browser state with snapshots returned to the requesting player.
-- [match.js](match.js) owns the lobby, round clock, per-player scoring and frozen results. [server.js](server.js) maintains a Match and a timer per code. It limits gameplay broadcasts and chat to the socket’s current room. New arrivals can join mid-round. Departures free the slot and release its tiles. When the last human leaves, the room resets and its empty code expires after 60 seconds.
+- [match.js](match.js) owns the roster, timer, tile ownership, scores, power-ups and results. The browser reports its own movement and tile contacts. Shared modules define [map geometry](public/maps.js), [team assignments and standings](public/teams.js) and [equipment effects](public/powerups.js).
+- [cloudflare/worker.js](cloudflare/worker.js) routes `/ws` to a new lobby or `/ws?room=CODE` to the Durable Object for an existing code. Each object handles only its own players, chat and game. Alarms drive the timer, drops and expiry. Roster changes, chat, pickups and shots are saved immediately. The server broadcasts movement and paint immediately and saves them about once per second, so an abrupt runtime failure can lose the last second of those updates.
+- [public/transport.js](public/transport.js) connects with a native WebSocket. A private resume token in the tab’s session storage restores a disconnected seat for 15 seconds. Explicitly leaving frees the seat and its tiles immediately. When the host leaves, another human takes over. When the last human leaves, the match and chat reset. The empty code expires 60 seconds later.
 - [public/art.js](public/art.js) draws the pixel art and sprite sheets. [public/ui.js](public/ui.js) handles the lobby, tutorial, scoreboard and results. The locally bundled Outfit font uses the [SIL Open Font License](public/assets/fonts/OFL.txt).
 
-## Vercel deployment
+## How a bot chooses a move
 
-[Play on Vercel](https://moveordieio.vercel.app/) or [open the live inspector](https://moveordieio.vercel.app/?debug). The Vercel project tracks `master` for production. Push a branch for a preview deployment and open the resulting lobby invite in a second window to check multiplayer.
+Each [bot](public/bot.js) uses a greedy heuristic. It scores exposed platform tops, walls and ceiling tiles and heads for the highest-scoring target. It skips tiles the team already owns, tiles it is still touching and targets on cooldown.
 
-Vercel serves `public/` as static files. [vercel.json](vercel.json) routes both the exact `/socket.io/` WebSocket handshake and the client script to [api/game.js](api/game.js), which exports the same Node HTTP server used locally. The client connects directly over WebSocket. Reload existing windows when the movement protocol changes.
+```text
+score = 90 if stealing from a rival, otherwise 0
+      - horizontal distance in pixels
+      - 1.3 × vertical distance in pixels
+      - 1200 if the climb is over 190 pixels
+      - 250 for a wall or ceiling
+      + a random value from 0 to just under 85
+```
 
-Each lobby lives in memory on one function instance. [Vercel can route connections to separate instances](https://vercel.com/docs/functions/websockets), and connections can close at the configured 300-second limit. Socket.IO reconnects using the same code. A different instance may report that it cannot find the lobby. Retry the invite while the host is connected. Supporting a single persistent room across instances would require shared storage and message delivery. Clients report their own movement and tile contacts.
+The bot can use a lower platform as a waypoint and steers around overhangs before jumping. It estimates its stopping distance from its velocity so it knows when to release the movement key. It tries a tile for 2.3 seconds and then avoids it for four seconds if stuck. An eligible pickup gets priority for 3.1 seconds.
+
+When armed, the bot checks its aim every 240 ms. It looks for a clear horizontal shot at an unfrozen, unshielded rival or at least two nearby tiles its team could gain with a paint bomb. The server resolves the shot and applies the same scoring rules as for humans.
+
+## Cloudflare deployment
+
+[coolmatgames](https://games.matv.fun/) lists [Tile Rush](https://games.matv.fun/tiles/) and its [live inspector](https://games.matv.fun/tiles/?debug) is available with `?debug`. The Worker handles `games.matv.fun/*`. Its homepage is [public/coolmatgames.html](public/coolmatgames.html). The game uses relative asset and WebSocket URLs under `/tiles/`. The [workers.dev address](https://moveordieio.matvarughese3.workers.dev/) still serves the game at its root and shares the same lobbies. Locally, use `/coolmatgames` for the index and `/tiles/` for the game.
+
+[wrangler.jsonc](wrangler.jsonc) binds `LOBBIES` to the SQLite-backed `GameLobby` class. Keep existing migration tags when adding future migrations.
+
+To deploy manually from a clean checkout, use Node.js 22 and run
+
+```sh
+npm ci
+npm test
+npx wrangler login
+npm run deploy
+```
+
+[vercel.json](vercel.json) sets a temporary redirect from the old Vercel site to Cloudflare. Old in-memory Vercel games cannot transfer. Reload the game and share a fresh code after the migration.
 
 To investigate lag, compare both players' FPS and RTT in the live inspector without simulated delay. If FPS is stable and RTT spikes, check the network path and server load.
