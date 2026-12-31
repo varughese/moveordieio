@@ -1,7 +1,8 @@
 function Player(game, data, local) {
     this.data = data;
-    var sprite = this.sprite = game.add.sprite(data.x, data.y, 'dude');
-    sprite.tint = colorHash[data.color].tint;
+    this.simulated = local;
+    var sprite = this.sprite = game.add.sprite(data.x, data.y, data.color);
+    sprite.data = data;
     sprite.animations.add('left', [0, 1, 2, 3], 10, true);
     sprite.animations.add('right', [5, 6, 7, 8], 10, true);
     this.animate(0);
@@ -12,6 +13,15 @@ function Player(game, data, local) {
     }
 
     this.movement = new MovementSender();
+    if (data.bot) this.bot = new Bot(layer, data.slot);
+    else {
+        var pointer = game.make.graphics(0, 0);
+        pointer.lineStyle(3, 0x171534);
+        pointer.beginFill(0xffffff);
+        pointer.drawPolygon([13, -16, 35, -16, 24, -5]);
+        pointer.endFill();
+        sprite.addChild(pointer);
+    }
     this.jumpHoldTimer = 0;
     game.physics.enable(sprite);
     sprite.body.bounce.y = 0.08;

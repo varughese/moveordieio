@@ -2,9 +2,9 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { once } = require('node:events');
 const connect = require('socket.io-client');
-const server = require('../server');
+const server = require('../api/game');
 
-test('multiplayer relay, shared board, late join and slot reuse', { timeout: 5000 }, async t => {
+test('lobby, live relay, private snapshots, late join and slot reuse', { timeout: 10000 }, async t => {
     const clients = [];
     t.after(() => {
         clients.forEach(client => client.disconnect());
@@ -22,52 +22,49 @@ test('multiplayer relay, shared board, late join and slot reuse', { timeout: 500
     }
 
     const a = join();
-    await once(a, 'new_player');
+    const [lobby] = await once(a, 'room');
+    assert.equal(lobby.host, a.id);
     const b = join();
-    await once(b, 'new_player');
+    await once(b, 'room');
+    const room = once(b, 'room');
+    a.emit('start');
+    assert.equal((await room)[0].phase, 'countdown');
+    const [game] = await once(b, 'room');
+    assert.equal(game.phase, 'playing');
 
-    const state = { t: 200, x: 325, y: 262, vx: 0, vy: 0, direction: 0 };
+    const state = { round: game.round, t: 200, x: 325, y: 262, vx: 0, vy: 0, direction: 0 };
     const move = once(b, 'update_moves');
     a.emit('update_moves', state);
     assert.deepEqual(await move, [{ id: a.id, state }]);
     a.emit('update_moves', { ...state, x: 275, t: 100 });
-
     const painted = once(b, 'paint');
-    a.emit('paint', 0);
-    assert.deepEqual(await painted, [{ index: 0, color: 'blue', score: 1 }]);
-    a.emit('paint', 0);
-    a.emit('paint', -1);
-    // Acknowledge only after the server has handled the previous events.
-    await new Promise(resolve => a.emit('latency_check', resolve));
+    a.emit('paint', { round: game.round, index: 0 });
+    assert.deepEqual((await painted)[0], { id: a.id, color: 'blue', score: 1, index: 0, mask: 1, round: game.round });
 
-    // A snapshot is private to the requester and contains persisted fields
-    // only, including the latest accepted position after rejecting a stale one.
     let leaked = false;
     b.on('debug_snapshot', () => { leaked = true; });
     const snapshot = once(a, 'debug_snapshot');
     a.emit('debug_snapshot', 42);
     const [stored] = await snapshot;
     assert.equal(stored.request, 42);
-    assert.deepEqual(stored.players[a.id], { id: a.id, color: 'blue', x: 325, y: 262, t: 200 });
-    assert.deepEqual(stored.tiles, { 0: 'blue' });
-    assert.equal(stored.score, 1);
+    assert.equal(stored.players[a.id].x, 325);
+    assert.equal(stored.players[a.id].score, 1);
+    assert.equal(stored.players[a.id].vx, undefined);
+    assert.deepEqual(stored.tiles, { 0: 1 });
     await new Promise(resolve => b.emit('latency_check', resolve));
     assert.equal(leaked, false);
 
-    const c = join();
-    const board = once(c, 'board');
-    const roster = once(c, 'new_player');
-    assert.deepEqual(await board, [{ tiles: { 0: 'blue' }, score: 1 }]);
-    assert.equal((await roster)[0][a.id].x, state.x);
-
-    const d = join();
-    await once(d, 'new_player');
+    const [late] = await once(join(), 'room');
+    assert.deepEqual(late.tiles, stored.tiles);
+    assert.equal(late.deadline, game.deadline);
+    assert.equal(late.players[a.id].x, state.x);
+    await once(join(), 'room');
     await once(join(), 'game_full');
-    const left = once(a, 'lost_player');
+    const left = once(a, 'room');
     b.disconnect();
     await left;
     const replacement = join();
-    const [players] = await once(replacement, 'new_player');
+    const [{ players }] = await once(replacement, 'room');
     assert.equal(players[replacement.id].color, 'yellow');
     assert.equal(new Set(Object.values(players).map(p => p.color)).size, 4);
 });

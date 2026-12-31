@@ -3,9 +3,10 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>MoveOrDieIO</title>
+    <title>Tile Rush · MoveOrDie.io</title>
     <link rel="icon" href="assets/star.png">
     <link rel="stylesheet" href="inspector.css">
+    <link rel="stylesheet" href="game.css">
 </head>
 <body>
     <header>
@@ -28,7 +29,94 @@
         </button>
     </header>
 
-    <main id="arena" aria-label="Game"></main>
+    <main id="arena" aria-label="Tile Rush" data-phase="connecting">
+        <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+            <defs>
+                <symbol id="people-icon" viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M2 21v-2a6 6 0 016-6h2a6 6 0 016 6v2M16 4a4 4 0 010 8m2 2q4 1 4 6"/></symbol>
+                <symbol id="link-icon" viewBox="0 0 24 24"><path d="M14 10l-4 4m-2-4 5-5a4.3 4.3 0 016 6l-3 3m0 0-5 5a4.3 4.3 0 01-6-6l3-3"/></symbol>
+                <symbol id="time-icon" viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M10 2h4m-2 7v4l3 2M18 6l2-2"/></symbol>
+                <symbol id="sound-icon" viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3zM16 8q4 4 0 8M19 5q7 7 0 14"/></symbol>
+                <symbol id="mute-icon" viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3zM16 10l5 5m0-5-5 5"/></symbol>
+                <symbol id="crown-icon" viewBox="0 0 24 24"><path d="M2 6l5 4 5-7 5 7 5-4-3 12H5zM6 21h12"/></symbol>
+                <symbol id="pencil-icon" viewBox="0 0 24 24"><path d="M4 16L17 3l4 4-13 13-5 1zM14 6l4 4"/></symbol>
+                <symbol id="play-icon" viewBox="0 0 24 24"><path fill="currentColor" d="M6 3l14 9-14 9z"/></symbol>
+                <symbol id="back-icon" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
+                <symbol id="plus-icon" viewBox="0 0 24 24"><path d="M12 4v16M4 12h16"/></symbol>
+            </defs>
+        </svg>
+        <canvas id="scenery" aria-hidden="true"></canvas>
+        <div id="lobby">
+            <div class="topbar">
+                <div class="occupancy"><svg><use href="#people-icon"/></svg> Lobby <span id="occupancy"></span></div>
+                <button id="invite"><svg><use href="#link-icon"/></svg><span>Invite friends</span></button>
+                <button id="sound" aria-label="Mute sound"><svg><use href="#sound-icon"/></svg></button>
+                <button id="help">Tutorial</button>
+            </div>
+            <div class="lobby-main">
+                <div class="brand">
+                    <canvas id="title-art" role="img" aria-label="Tile Rush"></canvas>
+                    <p>Touch as many tiles as you can before time runs out!</p>
+                </div>
+                <div id="slots" aria-label="Lobby players"></div>
+                <div class="actions">
+                    <div id="duration">
+                        <button id="shorter" aria-label="Shorter round"><svg><use href="#back-icon"/></svg></button>
+                        <svg><use href="#time-icon"/></svg><span id="seconds"></span>
+                        <button id="longer" aria-label="Longer round"><svg><use href="#back-icon"/></svg></button>
+                    </div>
+                    <button class="primary" id="start"><svg><use href="#play-icon"/></svg>Start round</button>
+                    <span id="waiting" hidden></span>
+                </div>
+            </div>
+            <div class="controls">
+                <span><kbd>←</kbd><kbd>→</kbd> Move</span>
+                <span><kbd>↑</kbd> Jump</span>
+                <span><kbd>↓</kbd> Fast fall</span>
+                <span><kbd>D</kbd> Inspector</span>
+            </div>
+        </div>
+        <div id="playfield">
+            <div id="world"></div>
+            <div id="hud"><div id="scores"></div><div id="clock"><svg><use href="#time-icon"/></svg><span></span></div></div>
+            <div id="countdown" aria-live="polite"></div>
+            <div id="lesson" hidden>
+                <b id="step"></b><span id="instruction"></span>
+                <button id="exit-lesson">Back to lobby</button>
+            </div>
+        </div>
+        <div id="match-tools">
+            <button id="menu" aria-label="Game menu" title="Game menu (Esc)">☰</button>
+        </div>
+        <div id="touch-controls">
+            <button data-key="left" aria-label="Left">←</button><button data-key="right" aria-label="Right">→</button>
+            <button data-key="down" aria-label="Fall">↓</button><button data-key="up" aria-label="Jump">↑</button>
+        </div>
+        <div id="finish" class="veil">
+            <div class="sheet">
+                <svg class="trophy"><use href="#crown-icon"/></svg>
+                <h2 id="winner"></h2>
+                <div id="ranking"></div>
+                <div class="actions">
+                    <button id="return">Lobby</button>
+                    <button class="primary" id="rematch">Rematch</button>
+                    <span id="waiting-next" hidden>Waiting for the host…</span>
+                </div>
+            </div>
+        </div>
+        <div id="status" class="veil"><div class="sheet"><h2 id="status-label">Connecting…</h2><button id="retry" hidden>Try again</button></div></div>
+        <dialog id="game-dialog" class="sheet">
+            <button id="cancel" aria-label="Close">×</button>
+            <h2 id="dialog-heading"></h2>
+            <form id="rename-form" hidden><input id="nickname" maxlength="12" autocomplete="off" aria-label="Player name" required><button class="primary">Save</button></form>
+            <div id="guide" hidden>
+                <p>Each new tile you touch earns a point. A stripe in your color means you've scored there. Everyone can score on the same tile.</p>
+                <p>Use ← and → to move, hold ↑ for a higher jump and press ↓ to drop faster. Push away from a wall to kick off it.</p>
+                <button id="audio-toggle"></button>
+                <button id="end-game" hidden>End round for everyone</button>
+            </div>
+            <input id="share-link" aria-label="Invite link" readonly hidden>
+        </dialog>
+    </main>
 
     <aside>
         <section id="traffic">
@@ -116,6 +204,9 @@
     <script src="/socket.io/socket.io.js"></script>
     <script src="lib/phaser.js"></script>
     <script src="movement.js"></script>
+    <script src="art.js"></script>
+    <script src="bot.js"></script>
+    <script src="ui.js"></script>
     <script src="player.js"></script>
     <script src="inspector.js"></script>
     <script src="app.js"></script>
