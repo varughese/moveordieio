@@ -1,20 +1,20 @@
-const map = require('./public/assets/maps/map_01.json');
-const FreezeGun = require('./public/freeze');
-const ground = map.layers.find(layer => layer.name === 'ground').data;
-// Place pickups above exposed platforms inside the playable side walls.
-const drops = [];
-ground.forEach((tile, index) => {
-    const x = index % map.width;
-    if (tile && x >= 2 && x < map.width - 2 && ground[index - map.width] === 0) {
-        drops.push({ x: (x + .5) * map.tilewidth, y: Math.floor(index / map.width) * map.tileheight - 30 });
-    }
-});
-const spawns = [
-    { color: 'blue', x: 260, y: 100 },
-    { color: 'yellow', x: 1320, y: 100 },
-    { color: 'green', x: 1100, y: 650 },
-    { color: 'pink', x: 525, y: 650 }
-];
+const Arenas = require('./public/maps');
+const Teams = require('./public/teams');
+const Powerups = require('./public/powerups');
+const colors = ['blue', 'yellow', 'green', 'pink'];
+
+// Cache shared, immutable terrain outside each lobby's saved game state.
+const terrain = new Map(Arenas.list.map(({ id }) => {
+    const ground = Arenas.ground(id);
+    const drops = [];
+    ground.forEach((tile, index) => {
+        const x = index % 27;
+        if (tile && x >= 2 && x < 25 && ground[index - 27] === 0) {
+            drops.push({ x: (x + .5) * 62, y: Math.floor(index / 27) * 62 - 30 });
+        }
+    });
+    return [id, { ground, drops }];
+}));
 const durations = [30, 60, 90];
 
 class Match {
@@ -23,6 +23,8 @@ class Match {
         this.tiles = {};
         this.phase = 'lobby';
         this.duration = 60;
+        this.map = 'classic';
+        this.mode = 'ffa';
         this.deadline = 0;
         this.round = 0;
         this.host = null;
@@ -31,18 +33,21 @@ class Match {
         this.weapons = false;
         this.pickup = null;
         this.nextDrop = 0;
+        this.lastDrop = null;
     }
 
     join(id, botSlot) {
         const bot = botSlot !== undefined;
-        const slot = spawns.findIndex((_, i) => (!bot || i === botSlot) &&
+        const slot = colors.findIndex((_, i) => (!bot || i === botSlot) &&
             !Object.values(this.players).some(p => p.slot === i));
         if (slot < 0) return false;
         this.players[id] = {
-            id, slot, bot, ...spawns[slot], t: -1, score: 0, armed: false, frozenUntil: 0,
+            id, slot, bot, color: colors[slot], ...Arenas.get(this.map).spawns[slot], t: -1, score: 0,
             name: bot ? ['Bolt', 'Sunny', 'Dash', 'Pixel'][slot] : 'Player ' + (slot + 1)
         };
+        Powerups.reset(this.players[id]);
         if (!this.host) this.host = id;
+        Teams.assign(this.players, this.mode, this.host, this.phase !== 'lobby');
         return true;
     }
 
@@ -58,6 +63,7 @@ class Match {
             for (const p of Object.values(this.players)) if (p.bot) p.t = -1;
         }
         if (!this.host) Object.assign(this, new Match());
+        else Teams.assign(this.players, this.mode, this.host, this.phase !== 'lobby');
     }
 
     changeBot(id, slot) {
@@ -91,6 +97,20 @@ class Match {
         return true;
     }
 
+    setMap(id, map) {
+        if (id !== this.host || this.phase !== 'lobby' || !terrain.has(map)) return false;
+        this.map = map;
+        for (const p of Object.values(this.players)) Object.assign(p, Arenas.get(map).spawns[p.slot]);
+        return true;
+    }
+
+    setMode(id, mode) {
+        if (id !== this.host || this.phase !== 'lobby' || !Teams.list.some(item => item.id === mode)) return false;
+        this.mode = mode;
+        Teams.assign(this.players, mode, this.host);
+        return true;
+    }
+
     setWeapons(id, enabled) {
         if (id !== this.host || this.phase !== 'lobby' || typeof enabled !== 'boolean') return false;
         this.weapons = enabled;
@@ -100,18 +120,17 @@ class Match {
     clearWeapons() {
         this.nextDrop = 0;
         this.pickup = null;
-        for (const p of Object.values(this.players)) {
-            p.armed = false;
-            p.frozenUntil = 0;
-        }
+        this.lastDrop = null;
+        for (const p of Object.values(this.players)) Powerups.reset(p);
     }
 
     resetBoard() {
         this.clearWeapons();
+        Teams.assign(this.players, this.mode, this.host);
         this.tiles = {};
         this.results = [];
         for (const p of Object.values(this.players)) {
-            Object.assign(p, spawns[p.slot], { t: -1, score: 0 });
+            Object.assign(p, Arenas.get(this.map).spawns[p.slot], { t: -1, score: 0 });
         }
     }
 
@@ -144,7 +163,7 @@ class Match {
             this.deadline = 0;
             // Freeze the finish order even if a player leaves the results screen.
             this.results = Object.values(this.players)
-                .map(({ id, name, color, score }) => ({ id, name, color, score }))
+                .map(({ id, name, color, score, team }) => ({ id, name, color, score, team }))
                 .sort((a, b) => b.score - a.score);
         }
         return true;
@@ -156,8 +175,10 @@ class Match {
 
     drop(now) {
         if (!this.nextDrop || now < this.nextDrop || !this.active(this.round, now)) return;
-        const spots = drops.filter(spot => spot !== this.pickup);
-        this.pickup = spots[Math.floor(Math.random() * spots.length)];
+        const spots = terrain.get(this.map).drops.filter(spot =>
+            spot.x !== this.pickup?.x || spot.y !== this.pickup?.y);
+        this.lastDrop = Powerups.roll(this.lastDrop);
+        this.pickup = { ...spots[Math.floor(Math.random() * spots.length)], kind: this.lastDrop };
         this.nextDrop = now + 6000 + Math.floor(Math.random() * 4001);
         // A player may already be standing on the spawn point.
         for (const id in this.players) {
@@ -169,28 +190,22 @@ class Match {
 
     collect(id, now) {
         const p = this.players[id];
-        if (!this.pickup || !p || p.armed || p.frozenUntil > now || !this.active(this.round, now)) return;
+        if (!this.pickup || !p || !this.active(this.round, now)) return;
         if (Math.abs(p.x + 24 - this.pickup.x) > 44 || Math.abs(p.y + 30 - this.pickup.y) > 46) return;
+        const { kind } = this.pickup;
+        const gear = Powerups.collect(p, kind, now);
+        if (!gear) return;
         this.pickup = null;
-        p.armed = true;
-        return { round: this.round, collected: id, pickup: null };
+        return { round: this.round, collected: id, kind, gear, pickup: null };
     }
 
     fire(id, data, now) {
-        id = this.actor(id, data);
-        const p = this.players[id];
-        if (!this.weapons || !p?.armed || p.frozenUntil > now || !this.active(data?.round, now) ||
-            ![-1, 1].includes(data.direction)) return;
-        p.armed = false;
-        const beam = FreezeGun.trace(p, data.direction, Object.values(this.players),
-            (x, y) => ground[y * map.width + x] === 1);
-        const shot = { round: this.round, shooter: id, beam };
-        const hit = this.players[beam.hit];
-        if (hit && hit.frozenUntil <= now) {
-            hit.frozenUntil = now + FreezeGun.duration;
-            shot.freeze = { id: hit.id, x: hit.x, y: hit.y, frozenUntil: hit.frozenUntil };
-        }
-        return shot;
+        if (!this.weapons || !this.active(data?.round, now)) return;
+        const actor = this.actor(id, data);
+        const shot = Powerups.fire(this.players[actor], data.direction, this.players,
+            terrain.get(this.map).ground, now,
+            index => this.paint(id, { bot: data.bot, round: this.round, index }, now));
+        if (shot) return { round: this.round, ...shot };
     }
 
     paint(id, data, now) {
@@ -198,7 +213,7 @@ class Match {
         if (!id || !data || !this.active(data.round, now)) return;
         const index = data.index;
         const player = this.players[id];
-        if (!player || player.frozenUntil > now || !Number.isInteger(index) || ground[index] !== 1) return;
+        if (!player || player.frozenUntil > now || !Number.isInteger(index) || terrain.get(this.map).ground[index] !== 1) return;
         // Serialize captures in server arrival order. Send both scores together
         // so a steal never counts for two players on the scoreboard.
         const owner = this.tiles[index];
@@ -219,8 +234,8 @@ class Match {
         const p = this.players[id];
         if (!p || !state || p.frozenUntil > now || !this.active(state.round, now) ||
             ![state.x, state.y, state.vx, state.vy, state.t].every(Number.isFinite) ||
-            state.x < 0 || state.x > map.width * map.tilewidth ||
-            state.y < 0 || state.y > map.height * map.tileheight ||
+            state.x < 0 || state.x > 27 * 62 ||
+            state.y < 0 || state.y > 15 * 62 ||
             Math.abs(state.vx) > 2000 || Math.abs(state.vy) > 2000 ||
             ![-1, 0, 1].includes(state.direction) || state.t <= p.t) return;
 

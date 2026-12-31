@@ -15,7 +15,7 @@ function Player(game, data, local) {
 
     this.movement = new MovementSender();
     this.contacts = new Set();
-    if (data.bot) this.bot = new Bot(layer, data.color, this.contacts);
+    if (data.bot) this.bot = new Bot(layer, this.contacts);
     else {
         var pointer = game.make.graphics(0, 0);
         pointer.lineStyle(3, 0x171534);
@@ -66,15 +66,7 @@ Player.prototype.updateGear = function (serverTime) {
     }
     this.frozen = frozen;
     if (this.simulated) this.sprite.body.enable = !frozen;
-    if (this.data.armed && !this.gun) {
-        this.gun = this.sprite.addChild(game.make.sprite(0, 39, 'freeze-gun'));
-        this.gun.anchor.set(.5);
-    }
-    if (this.gun) {
-        this.gun.visible = this.data.armed && !frozen;
-        this.gun.x = 24 + this.facing * 22;
-        this.gun.scale.set(.62 * this.facing, .62);
-    }
+    GearArt.update(game, this, serverTime);
 };
 
 Player.prototype.physicsInfo = {
@@ -111,17 +103,19 @@ Player.prototype.animate = function (direction) {
     }
 };
 
-Player.prototype.updateLocal = function (cursors, now) {
+Player.prototype.updateLocal = function (cursors, now, serverTime) {
     var body = this.sprite.body;
     var physics = this.physicsInfo;
+    const speed = Powerups.speed(this.data, serverTime);
+    body.maxVelocity.x = physics.X_MAX_VELOCITY * speed;
     var left = cursors.left.isDown;
     var right = cursors.right.isDown;
     this.animate(left ? -1 : right ? 1 : 0);
 
     if (left) {
-        body.acceleration.x = physics.LEFTWARD_ACC;
+        body.acceleration.x = physics.LEFTWARD_ACC * speed;
     } else if (right) {
-        body.acceleration.x = physics.RIGHTWARD_ACC;
+        body.acceleration.x = physics.RIGHTWARD_ACC * speed;
     } else if (Math.abs(body.velocity.x) < physics.STILLNESS_ERR_BOUND) {
         body.velocity.x = 0;
         body.acceleration.x = 0;

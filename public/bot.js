@@ -1,8 +1,7 @@
 // Plan on the exposed faces of the actual map, then steer with the same
 // four buttons as a human. Never teleport the bot or set its score directly.
 class Bot {
-    constructor(layer, color, contacts) {
-        this.ownTile = Art.tileIndex(color);
+    constructor(layer, contacts) {
         this.contacts = contacts;
         this.keys = { left: {}, right: {}, up: {}, down: {} };
         this.targets = [];
@@ -34,11 +33,19 @@ class Bot {
         this.nextAim = 0;
     }
 
+    // Refresh on late joins and host changes as well as at round start.
+    // Walking across a teammate's tile still follows the last-touch rule.
+    setTeam(self, roster) {
+        this.friendlyTiles = new Set(Object.values(roster)
+            .filter(p => p.id === self.id || Powerups.allies(p, self))
+            .map(p => Art.tileIndex(p.color)));
+    }
+
     choose(x, y, now) {
         let best = -Infinity;
         let target;
         for (const node of this.targets) {
-            if (node.tile.index === this.ownTile || this.contacts.has(node.tile) || this.cooldowns.get(node) > now) continue;
+            if (this.friendlyTiles.has(node.tile.index) || this.contacts.has(node.tile) || this.cooldowns.get(node) > now) continue;
             const distance = Math.abs(node.x - x);
             const rise = y - node.y;
             // A held jump can climb three rows. Prefer nearby runs of tiles.
@@ -70,14 +77,19 @@ class Bot {
         return waypoint;
     }
 
-    aim(self, players, now) {
+    aim(self, players, now, serverTime) {
         if (now < this.nextAim) return false;
         this.nextAim = now + 240;
-        const positions = Object.values(players).map(p => ({ id: p.data.id, x: p.sprite.x, y: p.sprite.y }));
+        if (self.data.weapon === 'burst') {
+            const tiles = Powerups.burstTiles(self.sprite, Arenas.ground(room.map));
+            return tiles.filter(index => !this.friendlyTiles.has(Art.tileIndex(room.tiles[index]))).length >= 2;
+        }
+        const positions = Object.values(players).filter(p => p === self || !Powerups.allies(self.data, p.data))
+            .map(p => ({ id: p.data.id, x: p.sprite.x, y: p.sprite.y }));
         const origin = positions.find(p => p.id === self.data.id);
         for (const direction of [self.facing, -self.facing]) {
             const beam = FreezeGun.trace(origin, direction, positions, this.solid);
-            if (beam.hit && !players[beam.hit].frozen) {
+            if (beam.hit && !players[beam.hit].frozen && players[beam.hit].data.shieldUntil <= serverTime) {
                 self.facing = direction;
                 return true;
             }
@@ -103,7 +115,7 @@ class Bot {
                 this.retryAt = now + 3100;
             }
         }
-        if (!this.goal || (this.goal !== this.drop && (this.goal.tile.index === this.ownTile || this.contacts.has(this.goal.tile)))) {
+        if (!this.goal || (this.goal !== this.drop && (this.friendlyTiles.has(this.goal.tile.index) || this.contacts.has(this.goal.tile)))) {
             this.choose(x, y, now);
         }
         if (floor && this.goal) {

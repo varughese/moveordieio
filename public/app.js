@@ -15,7 +15,7 @@ var lesson = null;
 var generation = 0;
 var roundEnd = 0;
 var joinFailure;
-var pickupSprite;
+var pickupSprite, activeMap;
 
 function preload() {
     game.stage.disableVisibilityChange = true;
@@ -26,6 +26,7 @@ function preload() {
 function create() {
     game.physics.startSystem(Phaser.Physics.ARCADE);
     Art.load(game);
+    GearArt.load(game);
     map = game.add.tilemap('map_basic');
     map.addTilesetImage('map_basic', 'tiles');
     layer = map.createLayer('ground');
@@ -37,9 +38,7 @@ function create() {
     map.setTileIndexCallback(Art.tileColors.map((_, i) => i + 1), touchTile, this);
     cursors = game.input.keyboard.createCursorKeys();
 
-    // Direct WebSocket keeps the handshake on one Vercel instance.
-    const code = options.get('room');
-    socket = io({ transports: ['websocket'], query: code === null ? {} : { room: code } });
+    socket = new GameConnection(options.get('room'));
     inspector = createInspector(game, socket, { open: options.has('debug'), lag, jitter }, readClientState);
     const chat = createChat(socket);
     ui = createUI(send, startTutorial, exitTutorial, () => fire(player), chat);
@@ -48,13 +47,12 @@ function create() {
         const changed = room?.code !== next.code;
         if (changed) {
             // Reconnect and reload into the same lobby, including after switching.
-            socket.io.opts.query = 'room=' + next.code;
             const url = new URL(location.href);
             url.searchParams.set('room', next.code);
             history.replaceState(null, '', url);
             chat.reset(next.code);
         }
-        const reset = changed || next.round !== room.round || next.phase === 'lobby';
+        const reset = changed || next.map !== room.map || next.round !== room.round || next.phase === 'lobby';
         const handoff = room && room.host !== next.host;
         room = next;
         roundEnd = performance.now() + (room.deadline - room.now);
@@ -70,7 +68,8 @@ function create() {
         chat.close();
         ui.status(joinFailure || 'Reconnecting…', !!joinFailure);
     });
-    socket.on('connect_error', () => ui.status('Connecting…', true));
+    socket.on('connect_error', () => ui.status(socket.id ? 'Reconnecting…' : 'Connecting…', true));
+    socket.on('join_failed', () => ui.joinError('Could not connect. Try again.'));
     function rejected(message) {
         if (room) return ui.joinError(message);
         joinFailure = message;
@@ -84,18 +83,20 @@ function create() {
             remote.movement.push(data.state, performance.now());
         }
     }));
-    socket.on('paint', data => {
-        if (lesson || !room || room.round !== data.round || !players[data.id]) return;
-        room.tiles[data.index] = data.color;
-        for (const change of [data, data.previous]) {
-            if (!change || !players[change.id]) continue;
-            const p = players[change.id].data;
-            p.score = change.score;
-            ui.score(p);
-        }
-        const tile = map.getTile(data.index % map.width, Math.floor(data.index / map.width));
-        paintTile(tile, data.color);
-    });
+    socket.on('paint', applyPaint);
+}
+
+function applyPaint(data) {
+    if (lesson || !room || room.round !== data.round || !players[data.id]) return;
+    room.tiles[data.index] = data.color;
+    for (const change of [data, data.previous]) {
+        if (!change || !players[change.id]) continue;
+        const p = players[change.id].data;
+        p.score = change.score;
+        ui.score(p);
+    }
+    const tile = map.getTile(data.index % map.width, Math.floor(data.index / map.width));
+    paintTile(tile, data.color);
 }
 
 function fire(p) {
@@ -106,31 +107,13 @@ function fire(p) {
 function applyWeapon(event) {
     if (!room || event.round !== room.round || room.phase !== 'playing') return;
     if ('pickup' in event) room.pickup = event.pickup;
-    if (event.collected) {
-        players[event.collected].data.armed = true;
-        if (event.collected === socket.id) ui.sound('pickup');
-    }
+    Powerups.apply(room.players, event);
+    if (event.collected === socket.id) ui.sound('pickup');
     if (!event.beam) return;
-    players[event.shooter].data.armed = false;
-    if (event.freeze) {
-        const target = players[event.freeze.id];
-        Object.assign(target.data, event.freeze);
-        if (target.simulated) resetTiles(room.tiles);
-    }
+    if (event.freeze && players[event.freeze.id]?.simulated) resetTiles(room.tiles);
+    for (const change of event.paints || []) applyPaint(change);
     ui.sound('fire');
-    const { x, y, endX } = event.beam;
-    const ray = game.add.graphics(0, 0);
-    for (const [width, color, alpha] of [[23, 0x228cff, .4], [12, 0x49eaff, .9], [5, 0xffffff, 1]]) {
-        ray.lineStyle(width, color, alpha);
-        ray.moveTo(x, y);
-        ray.lineTo(endX, y);
-    }
-    for (let i = 0; i < 8; i++) {
-        ray.moveTo(endX, y);
-        ray.lineTo(endX + 25 * Math.cos(i * Math.PI / 4), y + 25 * Math.sin(i * Math.PI / 4));
-    }
-    game.add.tween(ray).to({ alpha: 0 }, 270, Phaser.Easing.Linear.None, true)
-        .onComplete.addOnce(() => ray.destroy());
+    GearArt.shot(game, event);
 }
 
 function clearPlayers() {
@@ -143,9 +126,10 @@ function clearPlayers() {
 
 function syncWorld(reset, handoff) {
     if (reset) clearPlayers();
-    if (handoff) generation++;
+    loadArena(room.map);
+    if (handoff || Object.keys(players).some(id => players[id].data.revision !== room.players[id]?.revision)) generation++;
     Object.keys(players).forEach(id => {
-        if (!room.players[id] || (handoff && players[id].data.bot)) {
+        if (!room.players[id] || players[id].data.revision !== room.players[id].revision || (handoff && players[id].data.bot)) {
             players[id].sprite.destroy();
             delete players[id];
         }
@@ -155,10 +139,10 @@ function syncWorld(reset, handoff) {
         const p = players[data.id] || new Player(game, data, simulated);
         players[data.id] = p;
         p.data = p.sprite.data = data;
+        if (p.bot) p.bot.setTeam(data, room.players);
         if (p.simulated) p.sprite.body.enable = room.phase === 'playing';
         if (room.phase === 'results') {
-            if (p.gun) p.gun.visible = false;
-            if (p.ice) p.ice.visible = false;
+            for (const key of ['gun', 'ice', 'bubble', 'slime', 'jets']) if (p[key]) p[key].visible = false;
             p.sprite.position.set(data.x, data.y);
             p.animate(0);
         }
@@ -167,6 +151,20 @@ function syncWorld(reset, handoff) {
     pickupSprite.visible = !!room.pickup;
     if (room.phase !== 'playing') ui.showFire(false);
     resetTiles(room.tiles);
+}
+
+function loadArena(id) {
+    if (id === activeMap) return;
+    activeMap = id;
+    const ground = Arenas.ground(id);
+    layer.layer.data.forEach(row => row.forEach(tile => {
+        const solid = ground[tile.y * map.width + tile.x];
+        tile.index = solid ? 1 : -1;
+        if (solid) tile.setCollision(true, true, true, true);
+        else tile.resetCollision();
+    }));
+    map.calculateFaces(0);
+    layer.dirty = true;
 }
 
 function resetTiles(tiles) {
@@ -179,7 +177,8 @@ function resetTiles(tiles) {
 function startTutorial() {
     if (!room || room.phase !== 'lobby') return;
     clearPlayers();
-    const data = { ...room.players[socket.id], x: 260, y: 140, score: 0 };
+    loadArena('classic');
+    const data = { ...room.players[socket.id], team: null, x: 260, y: 140, score: 0 };
     // Two rival tiles on the starting ledge let players practice stealing.
     const rival = Art.colors[(data.slot + 1) % Art.colors.length];
     resetTiles({ [5 * map.width + 5]: rival, [5 * map.width + 6]: rival });
@@ -247,18 +246,19 @@ function touchTile(sprite, tile) {
 function update() {
     if (!player) return;
     const now = performance.now();
+    const serverTime = room.deadline - (roundEnd - now);
     if (!lesson) {
         if (room.deadline) ui.timer(Math.max(0, Math.ceil((roundEnd - now) / 1000)), room.phase);
         if (room.phase !== 'playing') return;
         if (room.weapons) {
             pickupSprite.visible = !!room.pickup;
             if (room.pickup) {
+                GearArt.pickup(pickupSprite, room.pickup.kind);
                 pickupSprite.position.set(room.pickup.x, room.pickup.y + 5 * Math.sin(now / 180));
                 pickupSprite.angle = 7 * Math.sin(now / 300);
             }
-            const serverTime = room.deadline - (roundEnd - now);
             for (const p of Object.values(players)) p.updateGear(serverTime);
-            ui.showFire(player.data.armed && !player.frozen);
+            ui.showGear(player.data, serverTime);
         }
     }
     for (const p of Object.values(players)) {
@@ -269,10 +269,12 @@ function update() {
         }
         game.physics.arcade.collide(p.sprite, layer);
         p.releaseContacts();
-        const keys = p.bot ? p.bot.input(p.sprite.body, now, p.data.armed ? null : room.pickup) : ui.keys(cursors);
+        const drop = room.pickup;
+        const eligible = drop && (!p.data.armed || !Powerups.items[drop.kind].weapon);
+        const keys = p.bot ? p.bot.input(p.sprite.body, now, eligible ? drop : null) : ui.keys(cursors);
         const jumping = keys.up.isDown && p.sprite.body.onFloor();
         if (!p.bot && jumping) ui.sound('jump');
-        const state = p.updateLocal(keys, now);
+        const state = p.updateLocal(keys, now, serverTime);
         if (lesson) {
             const moved = Math.abs(p.sprite.x - 260) > 30;
             if ((!lesson.moved && moved) || (!lesson.jumped && jumping)) {
@@ -286,20 +288,22 @@ function update() {
             p.lastSent = state;
             send('update_moves', state);
         }
-        if (p.bot && p.data.armed && p.bot.aim(p, players, now)) fire(p);
+        if (p.bot && p.data.armed && p.bot.aim(p, players, now, serverTime)) fire(p);
     }
 }
 
 // Keep inspector readings independent from the server's snapshot.
 function readClientState() {
     const state = { players: {}, tiles: {}, code: room?.code, phase: lesson ? 'tutorial' : room?.phase, round: room?.round,
-        weapons: room?.weapons, pickup: room?.pickup };
+        map: room?.map, mode: room?.mode, weapons: room?.weapons, pickup: room?.pickup };
     for (const [id, p] of Object.entries(players)) {
         const samples = p.movement.samples;
         const last = p.simulated ? p.lastSent : samples[samples.length - 1];
         const { color, name, slot, score, bot } = p.data;
         const entry = state.players[id] = {
-            id, color, name, slot, score, bot, local: p === player, armed: p.data.armed, frozenUntil: p.data.frozenUntil,
+            id, color, name, slot, score, bot, local: p === player, team: p.data.team, armed: p.data.armed,
+            weapon: p.data.weapon, frozenUntil: p.data.frozenUntil, slowUntil: p.data.slowUntil,
+            shieldUntil: p.data.shieldUntil, speedUntil: p.data.speedUntil,
             x: p.sprite.x, y: p.sprite.y, direction: p.direction,
             t: last ? last.t : p.data.t
         };

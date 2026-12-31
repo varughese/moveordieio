@@ -292,3 +292,76 @@
     #arena[data-phase=playing] #chat { bottom: 78px; }
     #arena[data-phase=playing] #chat-panel { max-height: calc(100cqh - 140px); }
 }
+
+/* Round setup */
+#lobby .actions { gap: .95em; }
+#lobby .actions :is(.choice,#duration,#weapons,#waiting) {
+    min-height: 3.65em; font-size: clamp(12px, 1.28em, 21px); padding: .4em .68em; white-space: nowrap;
+}
+#lobby .actions #start { font-size: clamp(15px, 1.8em, 30px); }
+#arena .choice { text-align: left; gap: .65em; background-color: #271d55; }
+#arena .choice:disabled { cursor: default; transform: none; filter: none; }
+#arena .choice small { display: block; color: #b8aff6; font-size: .7em; letter-spacing: .08em; text-transform: uppercase; }
+#arena .choice b { display: block; }
+#mini-map { width: 4.4em; border-radius: .22em; }
+#arena .choice svg { width: 1.55em; height: 1.55em; color: #b8aff6; }
+#arena #game-dialog:has(#options:not([hidden])) { width: min(94cqw, 36em); }
+#options { display: grid; gap: .75em; margin-top: 1.2em; }
+#options.maps { grid-template-columns: repeat(3, 1fr); }
+#arena #options button { font-size: 1em; padding: .65em; flex-direction: column; background: #211952; border: .16em solid #494187; }
+#arena #options button[aria-pressed=true] { border-color: #ffdf52; color: #ffdf52; }
+#options canvas { width: 100%; min-width: 0; border-radius: .25em; }
+#arena #options .random-map { width: 100%; border-style: dashed; }
+.random-map strong { color: #ffdf52; font-size: 2.8em; font-weight: 900; }
+#options span { font-size: .89em; font-weight: 500; color: #d8d5ff; }
+#options.modes button { width: 100%; }
+#items-list > div { display: flex; gap: .75em; text-align: left; margin: .6em 0; align-items: center; font-size: .9em; }
+#items-list canvas { width: 3em; }
+#items-list strong { display: block; }
+#items-list { margin-bottom: 1em; }
+#arena #effects { padding: .52em .7em; border-radius: .5em; background: #15113e; font-size: clamp(12px, 1.1em, 18px); }
+#held canvas { width: 2.1em; display: block; }
+#team-scores > div { position: absolute; top: 100%; background: #1c164a; border-bottom: .14em solid var(--base); font-size: 1.22em; font-weight: 800; padding: .16em .7em; }
+#team-scores .sky { left: 0; border-bottom-right-radius: .55em; }
+#team-scores .sun { right: 0; border-bottom-left-radius: .55em; }
+#team-scores b { margin-left: .6em; }
+#arena .side { color: var(--shine); }
+#arena .tag .side { text-transform: uppercase; margin-left: .25em; border-left: 1px solid #73649f; padding-left: .6em; }
+.rank.member { font-size: .83em; padding: .3em 1em .3em 2em; }
+@container (max-aspect-ratio: 6/5), (max-width: 800px) and (min-height: 500px) {
+    #lobby { font-size: min(1.5cqw, .98cqh); }
+    #lobby .actions { display: grid; grid-template-columns: auto auto; gap: 1.35em; }
+    #lobby .actions #start, #lobby .actions #waiting { grid-column: 1 / -1; }
+    #lobby .actions :is(.choice,#duration,#weapons,#waiting) { font-size: clamp(12px, 1.8em, 19px); min-height: 3.2em; }
+    #lobby .actions #start { font-size: clamp(16px, 2.25em, 26px); }
+    #lobby #duration { justify-content: center; }
+    #lobby .slot canvas { width: 6em; }
+    #lobby #title-art { width: 43em; }
+}
+@container (max-width: 850px) and (min-aspect-ratio: 6/5) {
+    #lobby .actions :is(.choice,#duration,#weapons,#waiting) { font-size: 11px; padding: .25em .4em; min-height: 3.2em; }
+    #lobby .actions #start { font-size: 14px; padding-inline: .7em; }
+    #arena .choice svg, #arena #duration > svg, #arena #weapons svg { display: none; }
+    #lobby .actions #duration button { padding: .1em; }
+    #chat-toggle kbd { display: none; }
+}
+@container (max-width: 660px) and (min-aspect-ratio: 6/5) {
+    #mini-map { display: none; }
+    #lobby .actions { padding-left: 70px; gap: 5px; }
+    #lobby .actions #start { padding-inline: .45em; font-size: 12px; }
+}
+@container (max-width: 550px) {
+    #options.maps { grid-template-columns: 1fr 1fr; }
+    #lobby .actions .choice { min-width: 0; }
+    #arena #team-scores > div { font-size: 1.7em; }
+    #arena .runner-score .side { display: block; font-size: 1.2em; }
+}
+@container (max-height: 645px) and (max-aspect-ratio: 6/5) {
+    #lobby .brand p { display: none; }
+    #lobby .slot canvas { width: 5em; }
+    #lobby .actions { gap: 7px; }
+    #lobby .actions :is(.choice,#duration,#weapons,#waiting) { font-size: 11px; min-height: 3em; }
+}
+@media (pointer:coarse) {
+    #arena #effects { position: fixed; right: 12px; bottom: 130px; }
+}

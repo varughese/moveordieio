@@ -66,12 +66,14 @@
                 </div>
                 <div id="slots" aria-label="Lobby players"></div>
                 <div class="actions">
+                    <button class="choice" id="choose-map"><canvas id="mini-map"></canvas><span><small>Map</small><b></b></span></button>
+                    <button class="choice" id="choose-mode"><svg><use href="#people-icon"/></svg><span><small>Mode</small><b></b></span></button>
                     <div id="duration">
                         <button id="shorter" aria-label="Shorter round"><svg><use href="#back-icon"/></svg></button>
                         <svg><use href="#time-icon"/></svg><span id="seconds"></span>
                         <button id="longer" aria-label="Longer round"><svg><use href="#back-icon"/></svg></button>
                     </div>
-                    <button id="weapons" aria-pressed="false" title="Spawn freeze guns on random platforms"><svg><use href="#ice-icon"/></svg>Weapons <span>Off</span></button>
+                    <button id="weapons" aria-pressed="false" title="Spawn weapons and power-ups on random platforms"><svg><use href="#ice-icon"/></svg>Weapons <span>Off</span></button>
                     <button class="primary" id="start"><svg><use href="#play-icon"/></svg>Start round</button>
                     <span id="waiting" hidden></span>
                 </div>
@@ -80,13 +82,13 @@
                 <span><kbd>←</kbd><kbd>→</kbd> Move</span>
                 <span><kbd>↑</kbd> Jump</span>
                 <span><kbd>↓</kbd> Fast fall</span>
-                <span id="fire-tip" hidden><kbd>Space</kbd> Freeze gun</span>
+                <span id="fire-tip" hidden><kbd>Space</kbd> Fire</span>
                 <span><kbd>D</kbd> Inspector</span>
             </div>
         </div>
         <div id="playfield">
             <div id="world"></div>
-            <div id="hud"><div id="scores"></div><div id="clock"><svg><use href="#time-icon"/></svg><span></span></div></div>
+            <div id="hud"><div id="scores"></div><div id="team-scores"></div><div id="clock"><svg><use href="#time-icon"/></svg><span></span></div></div>
             <div id="countdown" aria-live="polite"></div>
             <div id="lesson" hidden>
                 <b id="step"></b><span id="instruction"></span>
@@ -94,7 +96,8 @@
             </div>
         </div>
         <div id="match-tools">
-            <button id="fire" hidden><svg><use href="#ice-icon"/></svg>Fire <kbd>Space</kbd></button>
+            <span id="effects" hidden></span>
+            <button id="fire" hidden><span id="held"></span><span id="fire-name">Fire</span><kbd>Space</kbd></button>
             <button id="menu" aria-label="Game menu" title="Game menu (Esc)">☰</button>
         </div>
         <div id="touch-controls">
@@ -139,10 +142,15 @@
                 <button class="primary">Join lobby</button>
                 <button type="button" id="new-lobby">Create a new lobby</button>
             </form>
+            <div id="options" hidden></div>
             <div id="guide" hidden>
                 <p>Touch a tile to turn it your color. Stealing a tile takes a point from its previous owner. Whoever owns the most tiles at the buzzer wins.</p>
                 <p>Use ← and → to move, hold ↑ for a higher jump and press ↓ to drop faster. Push away from a wall to kick off it.</p>
-                <p id="gun-guide">Run through a freeze gun to pick it up. Face left or right and press Space or tap Fire. One shot freezes the first opponent in its path for two seconds. Tiles block shots.</p>
+                <p id="mode-guide"></p>
+                <div id="gun-guide">
+                    <p>Run through an item to collect it. Press Space or tap your weapon to fire once. Boots and shields activate immediately.</p>
+                    <div id="items-list"></div>
+                </div>
                 <button id="audio-toggle"></button>
                 <button id="end-game" hidden>End round for everyone</button>
                 <button id="leave-game">Leave for a new lobby</button>
@@ -235,23 +243,20 @@
         <p id="detail-note"></p>
         <pre tabindex="0"></pre>
     </dialog>
-    <script src="/socket.io/socket.io.js"></script>
+    <script src="transport.js"></script>
     <script src="lib/phaser.js"></script>
     <script src="movement.js"></script>
     <script src="art.js"></script>
     <script src="freeze.js"></script>
+    <script src="powerups.js"></script>
+    <script src="gear-art.js"></script>
+    <script src="maps.js"></script>
+    <script src="teams.js"></script>
     <script src="bot.js"></script>
     <script src="chat.js"></script>
     <script src="ui.js"></script>
     <script src="player.js"></script>
     <script src="inspector.js"></script>
     <script src="app.js"></script>
-    <script>
-        if (new URLSearchParams(location.search).has('livereload')) {
-            var reload = document.createElement('script');
-            reload.src = '//' + location.hostname + ':35729/livereload.js?snipver=1';
-            document.head.appendChild(reload);
-        }
-    </script>
 </body>
 </html>
