@@ -4,6 +4,11 @@
   "outputDirectory": "public",
   "redirects": [
     {
+      "source": "/",
+      "destination": "https://games.matv.fun/tiles/",
+      "permanent": false
+    },
+    {
       "source": "/:path*",
       "destination": "https://games.matv.fun/tiles/:path*",
       "permanent": false
