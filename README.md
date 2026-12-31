@@ -13,7 +13,7 @@ Touch tiles to claim them. Own the most when time runs out to win. Play solo, in
 
 1. Open **Tutorial** from the lobby to try moving, jumping and touching six different tiles. Practice stays in your browser. You can return to the lobby anytime, and a host starting a round brings everyone into the game.
 2. Click your name to edit it. Each player or bot uses one of four slots. Multiple players can share the same Wi-Fi.
-3. The host can add or remove bots, select a map and mode, choose a 30-, 60- or 90-second timer, toggle **Weapons** and press **Start round**. The three-second countdown gives everyone time to get ready.
+3. New lobbies default to 30-second rounds. The host can switch to 60 or 90 seconds, add or remove bots, select a map and mode, toggle **Weapons** and press **Start round**. The three-second countdown gives everyone time to get ready.
 4. Use **←** and **→** to run. Hold **↑** for a higher jump, push away from a wall to kick off it and press **↓** to fall faster. On iPhone, touch anywhere on the left half to place the joystick. Drag sideways to run or down to fall faster. Hold **Jump** with your right thumb for a higher jump. Lift your left thumb to release the stick.
 5. The last player to touch a tile owns it, including walls and platform undersides. Each tile in your color is worth one point. Stealing a tile subtracts a point from the previous owner. Step away and touch it again to take it back.
 6. The highest score wins. Tied players share the same rank. The host can choose **Rematch** or **Lobby**. During play, **Esc** opens the menu without pausing the clock.

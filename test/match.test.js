@@ -12,9 +12,9 @@ function room() {
 test('only the host controls a synchronized round and valid duration', () => {
     const m = room();
     assert.equal(m.start('b', 0), false);
-    assert.equal(m.configure('b', 30), false);
+    assert.equal(m.configure('b', 60), false);
     assert.equal(m.configure('a', 5), false);
-    assert.equal(m.configure('a', 30), true);
+    assert.equal(m.duration, 30);
     assert.equal(m.rename('b', '   '), false);
     assert.equal(m.rename('b', '  Ace  '), true);
     assert.equal(m.players.b.name, 'Ace');
@@ -38,6 +38,7 @@ test('only the host controls a synchronized round and valid duration', () => {
 
 test('last touch transfers one point, results freeze and rematches reset', () => {
     const m = room();
+    assert.equal(m.configure('a', 60), true);
     m.start('a', 0);
     m.advance(3000);
     const tile = { index: 0, round: 1 };
@@ -64,6 +65,7 @@ test('last touch transfers one point, results freeze and rematches reset', () =>
     m.start('a', 65000);
     m.advance(68000);
     assert.equal(m.round, 2);
+    assert.equal(m.deadline, 128000);
     assert.equal(m.paint('a', tile, 69000), undefined);
     assert.deepEqual(m.tiles, {});
     assert.deepEqual(m.results, []);

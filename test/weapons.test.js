@@ -11,6 +11,7 @@ function game(enabled = true) {
     assert.equal(match.setWeapons('b', true), false);
     assert.equal(match.setWeapons('a', 'on'), false);
     if (enabled) assert.equal(match.setWeapons('a', true), true);
+    match.configure('a', 60); // Allow enough time for five drops at the longest interval.
     match.start('a', 0);
     match.advance(3000);
     assert.equal(match.setWeapons('a', !enabled), false);
