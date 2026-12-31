@@ -3,6 +3,7 @@
     <head>
         <meta charset="utf-8">
         <title>MoveOrDieIO</title>
+        <link rel="icon" href="assets/star.png">
         <style>
             body, html {
                 padding: 0px;
@@ -13,11 +14,15 @@
     <body>
         <script src="/socket.io/socket.io.js"></script>
         <script src="lib/phaser.js"></script>
+        <script src="movement.js"></script>
         <script src="player.js"></script>
         <script src="app.js"></script>
         <script>
-        document.write('<script src="http://' + (location.host || 'localhost').split(':')[0] +
-        ':35729/livereload.js?snipver=1"></' + 'script>')
-        </script> 
+            if (new URLSearchParams(location.search).has('livereload')) {
+                var reload = document.createElement('script');
+                reload.src = '//' + location.hostname + ':35729/livereload.js?snipver=1';
+                document.head.appendChild(reload);
+            }
+        </script>
     </body>
 </html>

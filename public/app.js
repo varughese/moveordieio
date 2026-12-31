@@ -1,167 +1,158 @@
-var game = new Phaser.Game(27*62,15*62, Phaser.AUTO, '', {
-	preload: preload,
-	create: create,
-	update: update,
-	render: render
+var options = new URLSearchParams(location.search);
+var showPhysics = options.has('physics');
+var game = new Phaser.Game({
+    width: 27 * 62,
+    height: 15 * 62,
+    renderer: Phaser.AUTO,
+    enableDebug: showPhysics,
+    state: { preload: preload, create: create, update: update, render: render }
 });
-
-
-
-function preload() {
-	game.stage.disableVisibilityChange = true; // enable testing for multiplayer
-	
-	game.load.tilemap('map_basic', 'assets/maps/map_01.json', null, Phaser.Tilemap.TILED_JSON);
-	game.load.image('tiles', 'assets/sprites/tilelistspritesheet.png');
-	game.load.image('ground', 'assets/platform.png');
-	game.load.spritesheet('dude', 'assets/dude.png', 32, 48);
-	game.scale.scaleMode = Phaser.ScaleManager.SHOW_ALL;
-	game.scale.pageAlignVertically = true;
-	game.scale.pageAlignHorizontally = true;
-}
 
 var player;
 var socket;
 var players = {};
-
-var platforms;
 var cursors;
-var stars;
-var score = 0;
 var scoreText;
 var map, layer;
-var tileScoreData = {
-	total: 0,
-	score: 0
-};
+var tick = 0;
 var colorHash = {
-	'blue': {
-		num: 11,
-		tint: 0x5dc9d6
-	},
-	'yellow': {
-		num: 12,
-		tint: 0xcac34a
-	},
-	'green': {
-		num: 13,
-		tint: 0x87d65b
-	},
-	'pink': {
-		num: 14,
-		tint: 0xcd45ca
-	}
+    blue: { num: 11, tint: 0x5dc9d6 },
+    yellow: { num: 12, tint: 0xcac34a },
+    green: { num: 13, tint: 0x87d65b },
+    pink: { num: 14, tint: 0xcd45ca }
 };
-var jawn;
+
+function preload() {
+    game.stage.disableVisibilityChange = true; // Allow side-by-side windows.
+    game.load.tilemap('map_basic', 'assets/maps/map_01.json', null, Phaser.Tilemap.TILED_JSON);
+    game.load.image('tiles', 'assets/sprites/tilelistspritesheet.png');
+    game.load.spritesheet('dude', 'assets/dude.png', 32, 48);
+    game.scale.scaleMode = Phaser.ScaleManager.SHOW_ALL;
+    game.scale.pageAlignVertically = true;
+    game.scale.pageAlignHorizontally = true;
+}
+
 function create() {
-	game.physics.startSystem(Phaser.Physics.ARCADE);
-	game.stage.backgroundColor = "#676a70";
+    game.physics.startSystem(Phaser.Physics.ARCADE);
+    game.stage.backgroundColor = '#676a70';
+    map = game.add.tilemap('map_basic');
+    map.addTilesetImage('map_basic', 'tiles');
+    layer = map.createLayer('ground');
+    map.setCollisionBetween(1, 25);
+    layer.resizeWorld();
+    map.setTileIndexCallback([1, 11, 12, 13, 14], touchTile, this);
+    scoreText = game.add.text(16, 16, 'Connecting…', { fontSize: '32px', fill: '#000' });
+    cursors = game.input.keyboard.createCursorKeys();
 
-	map = game.add.tilemap('map_basic');
-	map.addTilesetImage("map_basic", "tiles");
-	layer = map.createLayer("ground");
-	map.setCollisionBetween(1,25);
+    socket = io();
+    if (options.has('debug')) showNetworkStats();
+    socket.on('board', function (board) {
+        layer.layer.data.forEach(function (row) {
+            row.forEach(function (tile) {
+                if (tile.index < 1) return;
+                var color = board.tiles[tile.y * map.width + tile.x];
+                tile.index = color ? colorHash[color].num : 1;
+                tile.lastTouch = undefined;
+            });
+        });
+        layer.dirty = true;
+        scoreText.text = 'SCORE: ' + board.score;
+    });
+    socket.on('new_player', function (roster) {
+        Object.keys(roster).forEach(function (id) {
+            if (!players[id]) players[id] = new Player(game, roster[id], id === socket.id);
+        });
+        player = players[socket.id];
+    });
+    socket.on('lost_player', removePlayer);
+    socket.on('disconnect', function () {
+        Object.keys(players).forEach(removePlayer);
+        player = null;
+        scoreText.text = 'Reconnecting…';
+    });
+    socket.on('game_full', function () {
+        socket.disconnect();
+        scoreText.text = 'Game full. Reload when a spot opens.';
+    });
+    socket.on('update_moves', simulateLag(function (data) {
+        var remote = players[data.id];
+        if (remote && remote !== player) remote.movement.push(data.state, performance.now());
+    }));
+    socket.on('paint', function (data) {
+        var tile = map.getTile(data.index % map.width, Math.floor(data.index / map.width));
+        paintTile(tile, data.color);
+        scoreText.text = 'SCORE: ' + data.score;
+    });
+}
 
-	layer.resizeWorld();
+function showNetworkStats() {
+    game.time.advancedTiming = true;
+    var stats = game.add.text(game.width - 16, 16, '', { fontSize: '26px', fill: '#000' });
+    stats.anchor.x = 1;
+    game.time.events.loop(1000, function () {
+        if (!socket.connected) {
+            stats.text = '';
+            return;
+        }
+        var start = performance.now();
+        var transport = socket.io.engine.transport.name;
+        socket.emit('latency_check', function () {
+            var ms = Math.round(performance.now() - start);
+            stats.text = game.time.fps + ' FPS   ' + transport + '   RTT ' + ms + ' ms';
+        });
+    });
+}
 
-	socket = io();
+// Optional delay on received movement for local multiplayer testing.
+// Preserve Socket.IO ordering even when two random delays would cross.
+function simulateLag(handler) {
+    var lag = Math.min(2000, Math.max(0, Number(options.get('lag')) || 0));
+    if (!lag) return handler;
+    var jitter = Math.min(lag, Math.max(0, Number(options.get('jitter')) || 0));
+    var due = 0;
+    return function (data) {
+        var now = performance.now();
+        due = Math.max(due, now + lag + (2 * Math.random() - 1) * jitter);
+        setTimeout(function () { handler(data); }, due - now);
+    };
+}
 
-	socket.on("new_player", function(inplayers) {
-		for(var p in inplayers) {
-			if(!players[p]) {
-				players[p] = new Player(inplayers[p].x, inplayers[p].y, inplayers[p].color, inplayers[p].id);
-				players[p].init(game);
-			}
-			if(socket.id == p) {
-				player = players[p];
-			}
-		}
-		console.log('New Player(s)!', inplayers);
-	//jawn = new Player(player.sprite.x, player.sprite.y, 'yellow', 'jawn');
-	// jawn.init(game);
-	});
-	socket.on("lost_player", function(id) {
-		console.log("LOST PLAYER! Was color", players[id].color);
-		players[id].sprite.kill();
-		delete players[id];
-	});
+function removePlayer(id) {
+    if (!players[id]) return;
+    players[id].sprite.destroy();
+    delete players[id];
+}
 
-	socket.on("update_moves", function(data) {
-		var enemy = players[data.id];
-		var state = data.state;
-		enemy.cursor = state;
-		// if(enemy.sprite.body.blocked.down)
-		// 	map.putTile(14, 0,12, 0);
-		// else
-		// 	map.putTile(13, 0,12,0);
-		if(state.x !== enemy.sprite.x || state.y !== enemy.sprite.y) {
-			if(Math.abs(enemy.sprite.x - state.x) > 210 || Math.abs(enemy.sprite.y - state.y) > 70) {
-				console.warn('MISMATCH', enemy.data.lastTimestamp - state.timestamp);
-				console.log('SERVER X:', state.x);
-				console.log('CLIENT X:', enemy.sprite.x);
-				console.log('SERVER Y:', state.y);
-				console.log('CLIENT Y:', enemy.sprite.y);
-				enemy.sprite.y = state.y;
-				enemy.sprite.x = state.x;
-			}
+function paintTile(tile, color) {
+    var index = colorHash[color].num;
+    if (tile.index === index) return;
+    // All colors share the same collision faces. Only the art changes.
+    tile.index = index;
+    layer.dirty = true;
+}
 
-		}
-		enemy.data.lastTimestamp = state.timestamp;
-		// jawn.cursor = state;
-	});
-
-	// for(var i=0; i<players.length; i++) {
-	// 	players[i] = new Player((i+1) * 100, 300, Object.keys(colorHash)[i], Math.random());
-	// 	players[i].init(game);
-	// }
-
-	//player = new Player(500,500, 'yellow', 3434);
-	//player.init(game);
-	//layer.debug = true;
-	// player.color = "green";
-	// game.physics.enable(player);
-	// player.body.bounce.y = 0.08;
-	// player.body.gravity.y = 1000;
-	// player.body.collideWorldBounds = true;
-	// player.body.maxVelocity.x = 500;
-	// player.body.maxVelocity.y = 900;
-	// player.animations.add('left', [0, 1, 2, 3], 10, true);
-	// player.animations.add('right', [5, 6, 7, 8], 10, true);
-
-	map.forEach(function(tile) {
-		if(tile.index == 1) tileScoreData.total++;	
-	});
-
-	 map.setTileIndexCallback([1,11,12,13,14], function(player, tile) {
- 		if(tile.dirty !== player.data.color) {
-			map.putTile(colorHash[player.data.color].num,tile.x,tile.y);
-			//socket.emit("tile jawn", {x: tile.x, y: tile.y, color: player.data.color});
-			tileScoreData.score++;
-			scoreText.text = "SCORE: " + tileScoreData.score;
-		}
-		tile.dirty = player.data.color;
-		layer.dirty = true;
-		return true;
-	 }, this);
-
-	 scoreText = game.add.text(16, 16, 'SCORE: 0', { fontSize: '32px', fill: '#000' });
-	 cursors = game.input.keyboard.createCursorKeys();
+function touchTile(sprite, tile) {
+    // A continuous contact counts once, even when two players share a tile.
+    if (tile.lastTouch === undefined || tile.lastTouch < tick - 1) {
+        paintTile(tile, player.data.color);
+        socket.emit('paint', tile.y * map.width + tile.x);
+    }
+    tile.lastTouch = tick;
+    return true;
 }
 
 function update() {
-	if(!player) return;
-	player.input.left = cursors.left.isDown;
-	player.input.right = cursors.right.isDown;
-	player.input.down = cursors.down.isDown;
-	player.input.jump = cursors.up.isDown;
-
-	for(var p in players) {
-		game.physics.arcade.collide(players[p].sprite, layer);
-		players[p].update(game);
-	}
-// game.physics.arcade.collide(jawn.sprite, layer);
-	// jawn.update(game);
+    if (!player) return;
+    var now = performance.now();
+    tick++;
+    game.physics.arcade.collide(player.sprite, layer);
+    var state = player.updateLocal(cursors, now);
+    if (state) socket.emit('update_moves', state);
+    for (var id in players) {
+        if (players[id] !== player) players[id].updateRemote(now);
+    }
 }
 
 function render() {
-	if(player) game.debug.bodyInfo(player.sprite,140,100);
+    if (showPhysics && player) game.debug.bodyInfo(player.sprite, 140, 100);
 }
