@@ -42,6 +42,8 @@
                 <symbol id="play-icon" viewBox="0 0 24 24"><path fill="currentColor" d="M6 3l14 9-14 9z"/></symbol>
                 <symbol id="back-icon" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
                 <symbol id="plus-icon" viewBox="0 0 24 24"><path d="M12 4v16M4 12h16"/></symbol>
+                <symbol id="copy-icon" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M15 4V3H3v12h1"/></symbol>
+                <symbol id="chat-icon" viewBox="0 0 24 24"><path d="M5 3h14q3 0 3 3v9q0 3-3 3H10l-6 4v-4q-2 0-2-3V6q0-3 3-3Z"/><path d="M7 9h10M7 13h6"/></symbol>
                 <symbol id="ice-icon" viewBox="0 0 24 24"><path d="M12 2v20M9 4l3 3 3-3M9 20l3-3 3 3M3 7l18 10M3 11l4-1-1-4M21 13l-4 1 1 4M3 17L21 7M6 18l1-4-4-1M18 6l-1 4 4 1"/></symbol>
             </defs>
         </svg>
@@ -49,7 +51,11 @@
         <div id="lobby">
             <div class="topbar">
                 <div class="occupancy"><svg><use href="#people-icon"/></svg> Lobby <span id="occupancy"></span></div>
-                <button id="invite"><svg><use href="#link-icon"/></svg><span>Invite friends</span></button>
+                <div class="invite-tools">
+                    <button id="copy-code" title="Copy game code"><span>Code</span> <b id="game-code"></b><svg><use href="#copy-icon"/></svg></button>
+                    <button id="invite"><svg><use href="#link-icon"/></svg><span>Copy link</span></button>
+                    <button id="join">Join by code</button>
+                </div>
                 <button id="sound" aria-label="Mute sound"><svg><use href="#sound-icon"/></svg></button>
                 <button id="help">Tutorial</button>
             </div>
@@ -107,17 +113,39 @@
                 </div>
             </div>
         </div>
-        <div id="status" class="veil"><div class="sheet"><h2 id="status-label">Connecting…</h2><button id="retry" hidden>Try again</button></div></div>
+        <div id="status" class="veil"><div class="sheet"><h2 id="status-label">Connecting…</h2><button id="retry" hidden>Try again</button><button id="fresh" hidden>Create a new lobby</button></div></div>
+        <div id="chat">
+            <button id="chat-toggle" aria-expanded="false" aria-controls="chat-panel" title="Lobby chat (T)">
+                <svg><use href="#chat-icon"/></svg>Chat <kbd>T</kbd><b id="unread" hidden></b>
+            </button>
+            <div id="chat-panel" hidden>
+                <div class="chat-title">Lobby chat <b id="chat-code"></b><button id="chat-close" aria-label="Close chat">×</button></div>
+                <div id="messages" role="log" aria-label="Chat messages"></div>
+                <p id="chat-notice" role="status" hidden></p>
+                <form id="chat-form">
+                    <input id="chat-input" maxlength="200" placeholder="Message the lobby…" aria-label="Message the lobby" autocomplete="off" required>
+                    <button>Send</button>
+                </form>
+            </div>
+        </div>
         <dialog id="game-dialog" class="sheet">
             <button id="cancel" aria-label="Close">×</button>
             <h2 id="dialog-heading"></h2>
             <form id="rename-form" hidden><input id="nickname" maxlength="12" autocomplete="off" aria-label="Player name" required><button class="primary">Save</button></form>
+            <form id="join-form" hidden>
+                <label for="join-code">Enter a six-character game code</label>
+                <input id="join-code" placeholder="ABC234" maxlength="12" autocapitalize="characters" spellcheck="false" autocomplete="off" required>
+                <p id="join-error" role="alert" hidden></p>
+                <button class="primary">Join lobby</button>
+                <button type="button" id="new-lobby">Create a new lobby</button>
+            </form>
             <div id="guide" hidden>
                 <p>Touch a tile to turn it your color. Stealing a tile takes a point from its previous owner. Whoever owns the most tiles at the buzzer wins.</p>
                 <p>Use ← and → to move, hold ↑ for a higher jump and press ↓ to drop faster. Push away from a wall to kick off it.</p>
                 <p id="gun-guide">Run through a freeze gun to pick it up. Face left or right and press Space or tap Fire. One shot freezes the first opponent in its path for two seconds. Tiles block shots.</p>
                 <button id="audio-toggle"></button>
                 <button id="end-game" hidden>End round for everyone</button>
+                <button id="leave-game">Leave for a new lobby</button>
             </div>
             <input id="share-link" aria-label="Invite link" readonly hidden>
         </dialog>
@@ -213,6 +241,7 @@
     <script src="art.js"></script>
     <script src="freeze.js"></script>
     <script src="bot.js"></script>
+    <script src="chat.js"></script>
     <script src="ui.js"></script>
     <script src="player.js"></script>
     <script src="inspector.js"></script>

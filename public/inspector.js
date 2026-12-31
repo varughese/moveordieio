@@ -35,7 +35,7 @@ class TrafficLog {
             if (flow !== 'all' && flow !== event.flow) return false;
             if (kind === 'game') return event.name !== 'debug_snapshot';
             if (kind === 'weapon') return ['weapon', 'weapons', 'fire'].includes(event.name);
-            if (kind === 'room') return ['room', 'bot', 'rename', 'start', 'lobby', 'duration', 'game_full'].includes(event.name);
+            if (kind === 'room') return ['room', 'bot', 'rename', 'start', 'lobby', 'duration', 'game_full', 'join_lobby', 'lobby_missing'].includes(event.name);
             return kind === 'all' || kind === event.name;
         });
     }
@@ -75,7 +75,7 @@ function createInspector(game, socket, options, readClientState) {
     }
 
     // Observe messages at the Socket.IO boundary, before simulated movement delay.
-    ['room', 'game_full', 'paint', 'update_moves', 'weapon'].forEach(name => {
+    ['room', 'game_full', 'lobby_missing', 'paint', 'update_moves', 'weapon'].forEach(name => {
         socket.on(name, data => capture('in', name, data));
     });
 
@@ -95,6 +95,9 @@ function createInspector(game, socket, options, readClientState) {
     }
     socket.on('disconnect', () => {
         if (!paused) resetServer();
+    });
+    socket.on('room', data => {
+        if (latest && latest.code !== data.code) resetServer();
     });
 
     function inspect() {
@@ -205,6 +208,8 @@ function createInspector(game, socket, options, readClientState) {
         duration: 'The host selects the round length in seconds.',
         rename: 'The player updates their display name.',
         game_full: 'All four player slots are occupied.',
+        join_lobby: 'The server checks the code and reserves an open slot before switching lobbies.',
+        lobby_missing: 'No lobby was found with this game code.',
         debug_snapshot: 'The inspector sends a local timestamp. The server echoes it with the stored game state to measure round-trip time.'
     };
 
@@ -223,7 +228,7 @@ function createInspector(game, socket, options, readClientState) {
             return data.collected ? 'Gun collected' : 'Gun dropped';
         }
         if (name === 'room' || (name === 'debug_snapshot' && flow === 'in')) {
-            return data.phase + ' · ' + Object.values(data.players).map(p => p.name + ' ' + p.score).join(', ');
+            return data.code + ' · ' + data.phase + ' · ' + Object.values(data.players).map(p => p.name + ' ' + p.score).join(', ');
         }
         return String(data ?? '—');
     }

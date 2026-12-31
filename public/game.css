@@ -219,3 +219,76 @@
     #arena #clock svg { display: none; }
     #clock { font-size: 2.7em; }
 }
+
+/* The code stays visible even when clipboard access is unavailable. */
+.invite-tools { display: flex; align-items: center; gap: .85em; }
+#arena #copy-code { background: #181541; color: #d3cdfa; border-color: #6257a6; }
+#game-code { color: #ffdf52; font-size: 1.2em; letter-spacing: .11em; font-weight: 850; }
+#arena #copy-code svg { width: 1em; }
+#arena #join { background: #443688; }
+#join-form label { display: block; margin-top: 1em; color: #d6d2ff; }
+#arena #join-code { text-transform: uppercase; font-size: 1.45em; letter-spacing: .18em; text-align: center; margin: .55em 0; font-weight: 800; }
+#arena #join-code::placeholder { color: #8983b2; }
+#join-error { color: #ffafd3; margin-bottom: .8em; }
+#arena :is(#new-lobby, #leave-game, #fresh) { margin-top: .85em; }
+#arena #new-lobby { background: none; border: 0; box-shadow: none; color: #d6d2ff; }
+@container (max-width: 690px) {
+    #arena .topbar { flex-wrap: wrap; gap: 10px; padding: 10px 12px; }
+    #arena .invite-tools { order: 1; flex: 1 0 100%; gap: 6px; }
+    #arena .invite-tools button { padding-inline: .55em; flex-grow: 1; font-size: clamp(11px, 3.1cqw, 14px); }
+    #lobby .controls { padding-left: 78px; gap: .85em; }
+    #lobby .controls span:last-child { display: none; }
+}
+@container (max-aspect-ratio: 6/5) and (min-width: 551px) {
+    #arena #duration, #arena #weapons { white-space: nowrap; font-size: clamp(12px, 2.05cqw, 22px); }
+    #lobby #start { font-size: clamp(16px, 3cqw, 32px); white-space: nowrap; }
+}
+@container (max-aspect-ratio: 6/5) and (max-height: 710px) {
+    #lobby { font-size: min(1.4cqw, .95cqh); }
+    #lobby .controls { display: none; }
+    .lobby-main { padding-bottom: 45px; }
+    #lobby .brand p { font-size: 13px; }
+    #lobby .slot .name { font-size: 12px; }
+}
+@container (max-width: 370px) {
+    #arena .invite-tools svg { display: none; }
+}
+@container (max-height: 475px) and (min-width: 510px) and (min-aspect-ratio: 6/5) {
+    #arena .topbar { flex-wrap: nowrap; gap: 5px; padding: 6px 8px; }
+    #arena .invite-tools { order: 0; flex: 0 1 auto; gap: 5px; }
+    #arena .topbar button { font-size: 11px; padding-inline: .5em; }
+    #arena .invite-tools svg { display: none; }
+    #lobby .actions { display: flex; }
+}
+
+#chat { position: absolute; left: clamp(9px, 1.7cqw, 26px); bottom: clamp(10px, 1.5cqh, 22px); font-size: clamp(12px, 1.1cqw, 17px); }
+#arena:is([data-phase=connecting], [data-phase=tutorial], [data-phase=countdown]) #chat { display: none; }
+#arena #chat-toggle { font-size: 1em; background: #28205b; padding-inline: .75em; }
+#chat-toggle kbd { border: 1px solid #8f84c9; border-radius: .35em; padding: .14em .34em; color: #e0dbff; font: inherit; font-size: .86em; }
+#unread { background: #ffda49; color: #161340; position: absolute; right: -.45em; top: -.65em; padding: .25em .48em; border-radius: 1em; }
+#chat-panel {
+    position: absolute; left: 0; bottom: calc(100% + .75em); width: min(92cqw, 24em); max-height: calc(100cqh - 6em);
+    display: flex; flex-direction: column; border: 2px solid #7266c5; border-radius: 1.1em;
+    background: #1b1642f7; box-shadow: 0 .3em #0d0a2d, 0 .5em 2em #06032688; user-select: text;
+    font-size: clamp(14px, 1.12cqw, 17px); overflow: hidden;
+}
+.chat-title { display: flex; padding: .8em 1em; align-items: center; gap: .6em; background: #322963; font-weight: 800; }
+.chat-title b { color: #ffdf52; letter-spacing: .08em; }
+#arena #chat-close { margin-left: auto; padding: 0 .2em; border: 0; min-height: 0; background: none; box-shadow: none; font-size: 1.35em; }
+#messages { height: min(32cqh, 17em); min-height: 2.5em; overflow-y: auto; padding: .8em 1em; font-weight: 450; line-height: 1.45; overflow-wrap: anywhere; }
+#messages:empty::after { content: 'Say hello to your lobby!'; color: #bab4df; }
+#messages p + p { margin-top: .45em; }
+#messages strong { font-weight: 800; margin-right: .4em; }
+#chat-form { display: flex; gap: .5em; padding: .8em; border-top: 1px solid #4a417e; }
+#chat-input { min-width: 0; flex: 1; border: 1px solid #574d95; border-radius: .55em; padding: .55em; background: #100d30; color: white; font: 500 16px Outfit,sans-serif; }
+#chat-input::placeholder { color: #aaa4cf; }
+#arena #chat-form button { font-size: 1em; color: #1a1742; background: var(--gold); }
+#chat-notice { padding: 0 1em .5em; color: #ffcf8c; }
+@container (max-width: 760px) {
+    #chat-toggle kbd { display: none; }
+}
+@media (pointer: coarse) {
+    #chat-toggle kbd { display: none; }
+    #arena[data-phase=playing] #chat { bottom: 78px; }
+    #arena[data-phase=playing] #chat-panel { max-height: calc(100cqh - 140px); }
+}

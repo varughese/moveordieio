@@ -14,7 +14,7 @@ var players = {};
 var lesson = null;
 var generation = 0;
 var roundEnd = 0;
-var full = false;
+var joinFailure;
 var pickupSprite;
 
 function preload() {
@@ -38,12 +38,23 @@ function create() {
     cursors = game.input.keyboard.createCursorKeys();
 
     // Direct WebSocket keeps the handshake on one Vercel instance.
-    socket = io({ transports: ['websocket'] });
+    const code = options.get('room');
+    socket = io({ transports: ['websocket'], query: code === null ? {} : { room: code } });
     inspector = createInspector(game, socket, { open: options.has('debug'), lag, jitter }, readClientState);
-    ui = createUI(send, startTutorial, exitTutorial, () => fire(player));
+    const chat = createChat(socket);
+    ui = createUI(send, startTutorial, exitTutorial, () => fire(player), chat);
     socket.on('weapon', applyWeapon);
     socket.on('room', next => {
-        const reset = !room || next.round !== room.round || next.phase === 'lobby';
+        const changed = room?.code !== next.code;
+        if (changed) {
+            // Reconnect and reload into the same lobby, including after switching.
+            socket.io.opts.query = 'room=' + next.code;
+            const url = new URL(location.href);
+            url.searchParams.set('room', next.code);
+            history.replaceState(null, '', url);
+            chat.reset(next.code);
+        }
+        const reset = changed || next.round !== room.round || next.phase === 'lobby';
         const handoff = room && room.host !== next.host;
         room = next;
         roundEnd = performance.now() + (room.deadline - room.now);
@@ -56,14 +67,17 @@ function create() {
         stopTutorial();
         clearPlayers();
         room = null;
-        ui.status(full ? 'Lobby full' : 'Reconnecting…', full);
+        chat.close();
+        ui.status(joinFailure || 'Reconnecting…', !!joinFailure);
     });
     socket.on('connect_error', () => ui.status('Connecting…', true));
-    socket.on('game_full', () => {
-        full = true;
-        socket.disconnect();
-        ui.status('Lobby full', true);
-    });
+    function rejected(message) {
+        if (room) return ui.joinError(message);
+        joinFailure = message;
+        ui.status(message, true);
+    }
+    socket.on('game_full', () => rejected('That lobby is full.'));
+    socket.on('lobby_missing', () => rejected('Lobby not found. Check the code or try again.'));
     socket.on('update_moves', simulateLag(data => {
         const remote = players[data.id];
         if (!lesson && remote && !remote.simulated && !remote.frozen && room.phase === 'playing' && data.state.round === room.round) {
@@ -278,7 +292,7 @@ function update() {
 
 // Keep inspector readings independent from the server's snapshot.
 function readClientState() {
-    const state = { players: {}, tiles: {}, phase: lesson ? 'tutorial' : room?.phase, round: room?.round,
+    const state = { players: {}, tiles: {}, code: room?.code, phase: lesson ? 'tutorial' : room?.phase, round: room?.round,
         weapons: room?.weapons, pickup: room?.pickup };
     for (const [id, p] of Object.entries(players)) {
         const samples = p.movement.samples;

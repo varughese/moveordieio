@@ -13,8 +13,9 @@ test('lobby, live relay, private snapshots, late join and slot reuse', { timeout
     server.listen(0, '127.0.0.1');
     await once(server, 'listening');
 
-    function join() {
+    function join(code) {
         const client = connect('http://127.0.0.1:' + server.address().port, {
+            query: code === undefined ? {} : { room: code },
             forceNew: true, reconnection: false, transports: ['websocket']
         });
         clients.push(client);
@@ -24,7 +25,16 @@ test('lobby, live relay, private snapshots, late join and slot reuse', { timeout
     const a = join();
     const [lobby] = await once(a, 'room');
     assert.equal(lobby.host, a.id);
-    const b = join();
+    assert.match(lobby.code, /^[A-Z2-9]{6}$/);
+    const other = join();
+    const [separate] = await once(other, 'room');
+    assert.notEqual(separate.code, lobby.code);
+    assert.equal(separate.host, other.id);
+    const unrelated = [];
+    for (const event of ['room', 'paint', 'update_moves', 'weapon', 'chat']) {
+        other.on(event, () => unrelated.push(event));
+    }
+    const b = join(lobby.code.toLowerCase());
     await once(b, 'room');
     const settings = once(b, 'room');
     a.emit('weapons', true);
@@ -58,6 +68,7 @@ test('lobby, live relay, private snapshots, late join and slot reuse', { timeout
     a.emit('debug_snapshot', 42);
     const [stored] = await snapshot;
     assert.equal(stored.request, 42);
+    assert.equal(stored.code, lobby.code);
     assert.equal(stored.players[a.id].x, 325);
     assert.equal(stored.players[a.id].score, 0);
     assert.equal(stored.players[b.id].score, 1);
@@ -66,7 +77,7 @@ test('lobby, live relay, private snapshots, late join and slot reuse', { timeout
     await new Promise(resolve => b.emit('latency_check', resolve));
     assert.equal(leaked, false);
 
-    const [late] = await once(join(), 'room');
+    const [late] = await once(join(lobby.code), 'room');
     assert.deepEqual(late.tiles, stored.tiles);
     assert.equal(late.deadline, game.deadline);
     assert.equal(late.players[a.id].x, state.x);
@@ -78,12 +89,23 @@ test('lobby, live relay, private snapshots, late join and slot reuse', { timeout
     const fired = once(b, 'weapon');
     a.emit('fire', { round: game.round, direction: 1 });
     assert.equal((await fired)[0].shooter, a.id);
-    await once(join(), 'room');
-    await once(join(), 'game_full');
+    await once(join(lobby.code), 'room');
+    await once(join(lobby.code), 'game_full');
+    const full = once(other, 'game_full');
+    other.emit('join_lobby', lobby.code);
+    await full;
+    assert.deepEqual(unrelated, []);
+    const unchanged = once(other, 'debug_snapshot');
+    other.emit('debug_snapshot', 10);
+    const [own] = await unchanged;
+    assert.equal(own.code, separate.code);
+    assert.equal(own.phase, 'lobby');
+    assert.equal(own.weapons, false);
+    assert.deepEqual(own.tiles, {});
     const left = once(a, 'room');
     b.disconnect();
     await left;
-    const replacement = join();
+    const replacement = join(lobby.code);
     const [{ players }] = await once(replacement, 'room');
     assert.equal(players[replacement.id].color, 'yellow');
     assert.equal(new Set(Object.values(players).map(p => p.color)).size, 4);
