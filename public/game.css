@@ -128,7 +128,19 @@
 }
 #arena #clock svg { width: .9em; color: #bbb4ff; }
 #clock.urgent { background: #ad2153; }
-#countdown { position: absolute; inset: 0; display: grid; place-items: center; background: #11092d52; font-size: 13em; font-weight: 900; color: #ffe149; -webkit-text-stroke: .045em #140b32; text-shadow: 0 .065em #130833; }
+#countdown {
+    position: absolute; inset: 0; display: grid; place-items: center;
+    background: #11092d52; font-size: 13em; font-weight: 900;
+}
+/* Outfit's overlapping contours need rounded joins behind the glyph fill. */
+#arena #countdown svg {
+    width: 2.5em; height: 1.2em; fill: #ffe149; stroke: #140b32;
+    stroke-width: 7; paint-order: stroke fill; filter: drop-shadow(0 .05em #140b32);
+}
+#countdown-map {
+    position: absolute; top: 62%; padding: .34em .85em; border-radius: 1em;
+    background: #140b32; color: white; font-size: clamp(13px, .14em, 36px); font-weight: 800;
+}
 #match-tools { position: absolute; right: .8em; bottom: .75em; font-size: var(--unit); display: flex; gap: .7em; align-items: center; }
 #arena #fire { font-size: clamp(13px, 1.12em, 20px); }
 #fire kbd { background: #161341; color: white; font: inherit; font-size: .8em; padding: .28em .45em; border-radius: .35em; }
