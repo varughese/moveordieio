@@ -51,7 +51,9 @@ function create() {
     scoreText = game.add.text(16, 16, 'Connecting…', { fontSize: '32px', fill: '#000' });
     cursors = game.input.keyboard.createCursorKeys();
 
-    socket = io();
+    // Start directly on WebSocket so a polling handshake and its upgrade
+    // cannot land on different Vercel function instances.
+    socket = io({ transports: ['websocket'] });
     inspector = createInspector(game, socket, { open: options.has('debug'), lag: lag, jitter: jitter }, readClientState);
     socket.on('board', function (board) {
         layer.layer.data.forEach(function (row) {

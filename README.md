@@ -53,8 +53,12 @@ Incoming events are logged before any simulated delay. Use the remote player's b
 - [public/inspector.js](public/inspector.js) captures game events and compares browser state with snapshots returned to the requesting player.
 - [server.js](server.js) assigns the four colors, relays motion, remembers positions for new arrivals and orders tile changes. Each change of tile color increments the shared score.
 
-## Deployment checks
+## Vercel deployment
 
-Deploy the client and Node server together and reload existing windows when the movement protocol changes. Keep players on one Node process because the roster and board live in memory. Clients report their own positions and tile contacts, so the server does not enforce movement rules.
+[Play on Vercel](https://moveordieio.vercel.app/) or [open the live inspector](https://moveordieio.vercel.app/?debug). The Vercel project tracks `master` for production. Push a branch for a preview deployment and use two windows on the same URL to check multiplayer.
 
-Use `?debug` on the deployed URL without simulated delay. Compare both players' FPS and RTT while the lag occurs. A low FPS points to a rendering or device issue. If FPS is stable and RTT spikes, investigate the network path and server load. If the transport stays on `polling`, check whether the host or reverse proxy forwards WebSocket upgrades for `/socket.io/`.
+Vercel serves `public/` as static files. [vercel.json](vercel.json) routes both the exact `/socket.io/` WebSocket handshake and the client script to [api/game.js](api/game.js), which exports the same Node HTTP server used locally. The client connects directly over WebSocket. Reload existing windows when the movement protocol changes.
+
+The room lives in memory on one function instance. [Vercel can route connections to separate instances](https://vercel.com/docs/functions/websockets), and connections can close at the configured 300-second limit. Socket.IO reconnects automatically, but players can respawn or see a fresh board. Supporting a single persistent room across instances would require shared storage and message delivery. Clients report their own movement and tile contacts.
+
+To investigate lag, compare both players' FPS and RTT in the live inspector without simulated delay. If FPS is stable and RTT spikes, check the network path and server load.

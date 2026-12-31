@@ -3,6 +3,9 @@
   "version": "1.0.0",
   "description": "HTML5 Clone of Move Or Die with Javascript, built on Phaser game engine",
   "main": "server.js",
+  "engines": {
+    "node": "22.x"
+  },
   "scripts": {
     "test": "node --test",
     "start": "node server.js",
