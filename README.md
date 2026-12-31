@@ -14,7 +14,7 @@ Touch tiles to claim them. Own the most when time runs out to win. Play solo, in
 1. Open **Tutorial** from the lobby to try moving, jumping and touching six different tiles. Practice stays in your browser. You can return to the lobby anytime, and a host starting a round brings everyone into the game.
 2. Click your name to edit it. Each player or bot uses one of four slots. Multiple players can share the same Wi-Fi.
 3. The host can add or remove bots, select a map and mode, choose a 30-, 60- or 90-second timer, toggle **Weapons** and press **Start round**. The three-second countdown gives everyone time to get ready.
-4. Use **←** and **→** to run. Hold **↑** for a higher jump, push away from a wall to kick off it and press **↓** to fall faster. Touch screens have on-screen controls.
+4. Use **←** and **→** to run. Hold **↑** for a higher jump, push away from a wall to kick off it and press **↓** to fall faster. On iPhone, touch anywhere on the left half to place the joystick. Drag sideways to run or down to fall faster. Hold **Jump** with your right thumb for a higher jump. Lift your left thumb to release the stick.
 5. The last player to touch a tile owns it, including walls and platform undersides. Each tile in your color is worth one point. Stealing a tile subtracts a point from the previous owner. Step away and touch it again to take it back.
 6. The highest score wins. Tied players share the same rank. The host can choose **Rematch** or **Lobby**. During play, **Esc** opens the menu without pausing the clock.
 
@@ -34,7 +34,7 @@ Each runner keeps their color and individual score. Taking a teammate’s tile m
 
 The host can turn **Weapons** on in the lobby. The first item appears two seconds into a round. A different item drops on a random platform every 6–10 seconds and replaces any unclaimed pickup. Bots also collect and use items.
 
-Run through an item to collect it. Carry one weapon at a time. Press **Space** or tap **Fire** to use it once. Guns fire horizontally and stop at the first wall or opponent. Boots and shields activate on contact, even if you already have a weapon.
+Run through an item to collect it. Carry one weapon at a time. Press **Space** or tap **Shoot** to use it once. On touch screens, **Shoot** appears near **Jump** while you have a weapon. Guns fire horizontally and stop at the first wall or opponent. Boots and shields activate on contact, even if you already have a weapon.
 
 | Item | Effect |
 | --- | --- |
@@ -80,6 +80,8 @@ To follow a jump across the network, open two windows and select the jumping pla
 
 | What to look at | How to read it |
 | --- | --- |
+| FPS and physics | FPS counts rendered frames. Physics counts simulation steps per second and targets 60 Hz. A 30 FPS screen can still run two steps per frame. Phaser catches up by at most three steps per frame, so sustained rates below 20 FPS can still slow local movement. |
+| RTT and peak RTT | RTT is the last inspector round trip. Peak RTT is the slowest sampled round trip over the last 15 seconds. Short spikes between samples can go undetected. Compare these numbers with FPS and physics during a slowdown. |
 | Client and Server | Click either column heading to inspect its JSON. The client shows displayed positions, local input, physics and remote movement buffers. The server keeps the roster, positions, timestamps, individual scores, tile colors, weapon state, round phase and deadline. It forwards velocity and direction without storing them. |
 | Highlighted differences | The inspector requests a server sample roughly three times per second. The displayed client state changes between samples. Temporary differences are expected during motion. Check whether they persist after stopping. |
 | Game traffic | The 15-second chart shows incoming messages above the line and outgoing below. Rates cover the last complete second. Sizes measure JSON payload bytes before the event envelope, WebSocket framing or compression. |
@@ -123,7 +125,7 @@ Cloudflare Workers Builds watches `master` in `varughese/moveordieio`. Each push
 
 [coolmatgames](https://games.matv.fun/) lists [Tile Rush](https://games.matv.fun/tiles/). Add `?debug` for the [live inspector](https://games.matv.fun/tiles/?debug). The Worker serves the homepage from [public/coolmatgames.html](public/coolmatgames.html). The game uses relative asset and WebSocket URLs under `/tiles/`. The [workers.dev address](https://moveordieio.matvarughese3.workers.dev/) still serves the game at its root and shares the same lobbies. Locally, use `/coolmatgames` for the index and `/tiles/` for the game.
 
-[wrangler.jsonc](wrangler.jsonc) binds `LOBBIES` to the SQLite-backed `GameLobby` class. Keep existing migration tags when adding future migrations.
+[wrangler.jsonc](wrangler.jsonc) routes `games.matv.fun/*` to the Worker and binds `LOBBIES` to the SQLite-backed `GameLobby` class. Keep the proxied `games` AAAA record pointing to the reserved address `100::`. The Worker handles these requests without contacting an origin server. Keep existing migration tags when adding future migrations.
 
 To deploy manually from a clean checkout, use Node.js 22 and run
 

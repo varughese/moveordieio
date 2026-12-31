@@ -36,7 +36,7 @@
 #lobby, .veil { position: absolute; inset: 0; }
 #lobby { display: flex; flex-direction: column; font-size: var(--unit); }
 #arena:not([data-phase=lobby]) #lobby, #arena:not([data-phase=results]) #finish,
-#arena:not([data-phase=playing]) #match-tools, #arena:not([data-phase=playing]) #touch-controls,
+#arena:not([data-phase=playing]) #match-tools,
 #arena:not([data-phase=countdown]) #countdown, #arena:not([data-phase=connecting]) #status { display: none; }
 #arena:is([data-phase=lobby],[data-phase=connecting]) #playfield { visibility: hidden; }
 .topbar, #arena .occupancy, .controls, .controls span, .actions, #duration, #slots, .slot, .name, #scores, .runner-score, #clock {
@@ -133,7 +133,7 @@
 #arena #fire { font-size: clamp(13px, 1.12em, 20px); }
 #fire kbd { background: #161341; color: white; font: inherit; font-size: .8em; padding: .28em .45em; border-radius: .35em; }
 #arena #menu { font-size: clamp(11px, 1em, 18px); }
-#touch-controls { display: none; }
+#touch-controls, .fire-action, .controls .touch-tip { display: none; }
 .veil { display: grid; place-items: center; background: #0e073a96; }
 #arena .sheet {
     font: 550 clamp(14px,1.35cqw,22px)/1.45 Outfit, sans-serif; text-align: center;
@@ -184,14 +184,6 @@
     #arena #duration, #arena #weapons { font-size: 12px; }
     #arena .sheet { font-size: 12px; padding: 1em; }
 }
-@media (pointer:coarse) {
-    #touch-controls { position: absolute; display: flex; width: 100%; gap: 10px; bottom: 10px; padding: 0 12px; touch-action: none; }
-    #arena #touch-controls button { font-size: 21px; width: 54px; min-height: 54px; opacity: .82; touch-action: none; }
-    #touch-controls button:nth-child(3) { margin-left: auto; }
-    #match-tools { bottom: auto; top: 10px; right: 10px; }
-    #arena #fire { position: fixed; right: 12px; bottom: 78px; min-height: 46px; font-size: 17px; }
-    #fire kbd { display: none; }
-}
 @media (prefers-reduced-motion: reduce) {
     #arena * { animation: none !important; transition: none !important; }
 }
@@ -202,10 +194,6 @@
 }
 #lesson b { white-space: nowrap; color: var(--gold); }
 #arena #exit-lesson { white-space: nowrap; margin-left: auto; font-size: .95em; }
-@media (pointer:coarse) {
-    #arena[data-phase=tutorial] #touch-controls { display: flex; }
-    #arena[data-phase=tutorial] #lesson { bottom: auto; top: 11%; }
-}
 @container (max-aspect-ratio: 1/1) {
     #arena #lesson {
         position: absolute; top: calc(100% + 12px); bottom: auto; width: 96%;
@@ -287,11 +275,6 @@
 @container (max-width: 760px) {
     #chat-toggle kbd { display: none; }
 }
-@media (pointer: coarse) {
-    #chat-toggle kbd { display: none; }
-    #arena[data-phase=playing] #chat { bottom: 78px; }
-    #arena[data-phase=playing] #chat-panel { max-height: calc(100cqh - 140px); }
-}
 
 /* Round setup */
 #lobby .actions { gap: .95em; }
@@ -362,6 +345,150 @@
     #lobby .actions { gap: 7px; }
     #lobby .actions :is(.choice,#duration,#weapons,#waiting) { font-size: 11px; min-height: 3em; }
 }
-@media (pointer:coarse) {
-    #arena #effects { position: fixed; right: 12px; bottom: 130px; }
+
+/* Reserve space for the iPhone cutout and home indicator in either orientation. */
+body:not(.inspecting) {
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+    background: #14113d;
+}
+#arena[data-touch] {
+    --pad-size: clamp(88px, min(32cqw, 30cqh), 148px);
+    --pad-edge: clamp(10px, 2.4cqw, 22px);
+    --pad-bottom: clamp(12px, 3.5cqh, 28px);
+    --hud-height: clamp(29px, 4cqw, 44px);
+    --rail: 38px;
+    -webkit-user-select: none;
+    -webkit-tap-highlight-color: transparent;
+}
+#arena[data-touch]:is([data-phase=playing], [data-phase=tutorial], [data-phase=countdown]) {
+    overscroll-behavior: none;
+    touch-action: none;
+}
+#arena[data-touch] button { touch-action: manipulation; }
+#arena[data-touch] :is(button, #playfield, #match-tools, #touch-controls),
+#arena[data-touch] :is(button, #playfield, #match-tools, #touch-controls) * {
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
+}
+#arena[data-touch] :is(input, #chat-panel) { -webkit-user-select: text; user-select: text; }
+#arena[data-touch] #chat-toggle kbd,
+#arena[data-touch] .controls span:not(.touch-tip) { display: none; }
+#arena[data-touch] .controls .touch-tip { display: flex; font-size: 1.12em; }
+#arena[data-touch] #playfield {
+    font-size: min(1cqw - var(--side-room, 0px), (100cqh - var(--rail) - var(--hud-height)) * .018);
+    width: 100em; height: calc(55.556em + var(--hud-height)); padding-top: var(--hud-height);
+    align-self: start;
+}
+#arena[data-touch] #hud { height: var(--hud-height); font-size: calc(var(--hud-height) / 4); }
+#arena[data-touch] #clock { font-size: 2em; gap: .2em; padding-inline: .3em; }
+#arena[data-touch] .runner-score { gap: .45em; padding-inline: .35em; }
+#arena[data-touch] .runner-score .handle { font-size: 1.5em; }
+#arena[data-touch] .runner-score b { font-size: 1.9em; }
+#arena[data-touch] .runner-score small:not(.side) { display: none; }
+#arena[data-touch] #touch-controls {
+    position: absolute; inset: 0; pointer-events: none;
+}
+#arena[data-touch]:is([data-phase=playing], [data-phase=tutorial]) #touch-controls { display: block; }
+#move-zone {
+    position: absolute; inset: 0 50% 0 0; pointer-events: auto; touch-action: none;
+}
+#stick, #arena #jump {
+    position: absolute; bottom: var(--pad-bottom); width: var(--pad-size); height: var(--pad-size);
+    border-radius: 50%; display: grid; place-items: center;
+}
+#stick {
+    left: var(--pad-edge); pointer-events: none; background: #211854aa;
+    border: 2px solid #b1a8ff99; box-shadow: inset 0 0 0 5px #a099ff1c, 0 3px 0 #100d3288;
+}
+#stick.active { inset: 0 auto auto 0; border-color: #9ee9ff; background: #20204b88; }
+#arena #stick svg { position: absolute; width: 21%; height: 21%; stroke-width: 3; color: #dedaff; }
+#stick svg:first-child { left: 4%; }
+#stick svg:nth-child(2) { right: 4%; transform: rotate(180deg); }
+#stick svg:last-of-type { bottom: 4%; }
+#thumb {
+    width: 45%; height: 45%; border-radius: 50%; background: linear-gradient(#afaaff, #6652cc);
+    border: 2px solid #201852; box-shadow: inset 0 3px #ffffff66, inset 0 -4px #23125e44, 0 3px 0 #120c40aa;
+}
+#stick.active #thumb { background: linear-gradient(#d4ffff, #49cbff); }
+#arena #jump {
+    right: var(--pad-edge); pointer-events: auto; touch-action: none;
+    color: var(--navy); background: linear-gradient(#fff18a, #ffbf20);
+    box-shadow: inset 0 4px #ffffaa, inset 0 -6px #ff9324, 0 5px #100d32;
+    font-size: clamp(17px, calc(var(--pad-size) * .18), 25px); font-weight: 900;
+    align-content: center; padding: 0 0 .3em; gap: 0; transform: none; filter: none;
+}
+#arena #jump svg { width: 2.35em; height: 2.35em; stroke-width: 3.5; transform: rotate(90deg); pointer-events: none; }
+#arena #jump.held {
+    transform: translateY(4px); filter: brightness(1.1);
+    box-shadow: inset 0 5px #ffab25, inset 0 -2px #ffffaa, 0 1px #100d32;
+}
+#arena[data-touch][data-phase=playing] #match-tools { display: contents; }
+#arena[data-touch] #menu, #arena[data-touch][data-phase=playing] #chat {
+    position: absolute; top: 7px; bottom: auto; z-index: 2;
+}
+#arena[data-touch] #menu { right: 8px; width: 44px; height: 44px; font-size: 17px; }
+#arena[data-touch][data-phase=playing] #chat { left: 8px; }
+#arena[data-touch][data-phase=playing] #chat-toggle { height: 44px; }
+#arena[data-touch][data-phase=playing] #chat-panel { bottom: auto; top: calc(100% + .75em); max-height: calc(100cqh - 72px); }
+#arena[data-touch] #fire {
+    position: absolute; z-index: 1; right: var(--pad-edge); bottom: calc(var(--pad-bottom) + var(--pad-size) + 12px);
+    touch-action: none; width: var(--pad-size); height: calc(var(--pad-size) * .68);
+    padding: 0; border-radius: 2em; gap: .25em; font-size: clamp(14px, calc(var(--pad-size) * .15), 19px);
+    font-weight: 850; transform: none;
+}
+#arena[data-touch] #held canvas { width: 1.85em; }
+#arena[data-touch] .fire-action { display: inline; }
+#arena[data-touch] #fire-name, #arena[data-touch] #fire kbd { display: none; }
+#arena[data-touch] #effects {
+    position: absolute; left: 50%; bottom: 5px; transform: translateX(-50%);
+    white-space: nowrap; font-size: 12px;
+}
+#arena[data-touch][data-phase=tutorial] #playfield { --rail: calc(var(--pad-size) + var(--pad-bottom) + 8px); }
+#arena[data-touch] #lesson {
+    display: grid; grid-template-columns: 1fr auto; gap: .3em .6em; align-content: center;
+    top: 100%; bottom: auto; height: var(--rail); width: calc(100cqw - 2 * (var(--pad-size) + var(--pad-edge)) - 20px);
+    z-index: 1; pointer-events: none;
+    padding: .45em .6em; font-size: clamp(12px, 1.65cqw, 16px); background: #19143ecc;
+}
+#arena[data-touch] #exit-lesson { pointer-events: auto; grid-column: 2; grid-row: 1 / 3; min-height: 42px; }
+/* In landscape, leave room beside the board for the chat, menu and weapon. */
+@container (min-aspect-ratio: 8/5) {
+    #arena[data-touch]:not([data-phase=tutorial]) #playfield { --side-room: calc((var(--pad-size) + var(--pad-edge) + 6px) / 50); }
+}
+@container (max-aspect-ratio: 8/5) {
+    #arena[data-touch]:not([data-phase=tutorial]) #playfield {
+        --rail: calc(var(--pad-size) + var(--pad-bottom) + 88px);
+        align-self: center; margin-block: 60px calc(var(--rail) - 60px);
+    }
+    #arena[data-touch] #effects {
+        bottom: auto; top: 12px; max-width: 50cqw; white-space: normal; text-align: center;
+    }
+}
+@container (max-aspect-ratio: 3/4) {
+    #arena[data-touch]:not([data-phase=tutorial]) #playfield {
+        --rail: calc(1.68 * var(--pad-size) + var(--pad-bottom) + 84px);
+    }
+}
+@container (min-aspect-ratio: 3/4) and (max-aspect-ratio: 8/5) {
+    #arena[data-touch] :is(#match-tools, #touch-controls, #playfield) { --pad-size: clamp(88px, min(28cqw, 30cqh), 148px); }
+    #arena[data-touch] #fire {
+        bottom: var(--pad-bottom); right: calc(var(--pad-edge) + var(--pad-size) + 12px);
+    }
+}
+@container (max-aspect-ratio: 6/5) {
+    #arena[data-touch][data-phase=tutorial] #playfield {
+        --rail: calc(var(--pad-size) + var(--pad-bottom) + 125px);
+        align-self: center; margin-bottom: var(--rail);
+    }
+    #arena[data-touch] #lesson { top: calc(100% + 12px); width: 95%; height: auto; padding: .85em; font-size: clamp(13px, 3.5cqw, 17px); }
+}
+@container (max-width: 670px) {
+    #arena[data-touch] #lesson { grid-template-columns: 1fr auto; }
+    #arena[data-touch] #exit-lesson { grid-row: 1; min-height: 38px; }
+    #arena[data-touch] #instruction { grid-column: 1 / -1; }
+}
+@container (max-width: 550px) {
+    #arena[data-touch] #hud { font-size: 6px; }
+    #arena[data-touch] #scores small.side { display: none; }
 }

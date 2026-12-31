@@ -41,9 +41,33 @@ class TrafficLog {
     }
 }
 
+// A single rendered frame can contain several physics steps. Count those
+// separately from FPS, and retain network spikes between inspector refreshes.
+class Timing {
+    constructor(now) {
+        this.since = now;
+        this.steps = 0;
+        this.hz = null;
+        this.probes = [];
+    }
+
+    sample(now) {
+        const elapsed = now - this.since;
+        if (elapsed >= 1000) {
+            this.hz = Math.round(this.steps * 1000 / elapsed);
+            this.steps = 0;
+            this.since = now;
+        }
+        while (this.probes.length && this.probes[0].at <= now - 15000) this.probes.shift();
+        const peak = this.probes.length ? Math.max(...this.probes.map(p => p.rtt)) : null;
+        return { stepsPerSecond: this.hz, peakRttMs: peak };
+    }
+}
+
 function createInspector(game, socket, options, readClientState) {
     const $ = id => document.getElementById(id);
     const log = new TrafficLog();
+    let timing = new Timing(performance.now());
     const colors = { blue: '#5dc9d6', yellow: '#e0d851', green: '#87d65b', pink: '#e378dc' };
     const fields = [
         ['x', 'X (px)'], ['y', 'Y (px)'], ['vx', 'VX (px/s)'], ['vy', 'VY (px/s)'],
@@ -82,7 +106,9 @@ function createInspector(game, socket, options, readClientState) {
     socket.on('debug_snapshot', data => {
         if (!enabled || paused || data.request !== request) return;
         receivedAt = performance.now();
-        $('rtt').textContent = Math.round(receivedAt - request) + ' ms';
+        const rtt = Math.round(receivedAt - request);
+        timing.probes.push({ at: receivedAt, rtt });
+        $('rtt').textContent = rtt + ' ms';
         request = null;
         capture('in', 'debug_snapshot', data);
         const { request: echo, ...snapshot } = data;
@@ -91,6 +117,7 @@ function createInspector(game, socket, options, readClientState) {
 
     function resetServer() {
         request = latest = null;
+        timing.probes.length = 0;
         $('rtt').textContent = '—';
     }
     socket.on('disconnect', () => {
@@ -116,6 +143,9 @@ function createInspector(game, socket, options, readClientState) {
         }
         server = latest;
         client = readClientState();
+        client.timing = timing.sample(now);
+        $('timing').textContent = 'Physics ' + (client.timing.stepsPerSecond ?? '—') +
+            ' Hz · Peak RTT ' + (client.timing.peakRttMs ?? '—') + ' ms (15 s)';
         sampledAt = now;
         renderState();
         renderTraffic(now);
@@ -337,6 +367,7 @@ function createInspector(game, socket, options, readClientState) {
         } else {
             resetServer();
             if (enabled) {
+                timing = new Timing(performance.now());
                 inspect();
                 interval = setInterval(inspect, 100);
             }
@@ -352,7 +383,13 @@ function createInspector(game, socket, options, readClientState) {
     $('simulation').hidden = !options.lag;
     $('simulation').textContent = 'Sim +' + options.lag + ' ± ' + options.jitter + ' ms';
     if (options.open) setMode(true);
-    return { outgoing: (name, data) => capture('out', name, data) };
+    return {
+        step: () => timing.steps++,
+        outgoing: (name, data) => capture('out', name, data)
+    };
 }
 
-if (typeof module !== 'undefined') module.exports = TrafficLog;
+if (typeof module !== 'undefined') {
+    module.exports = TrafficLog;
+    module.exports.Timing = Timing;
+}

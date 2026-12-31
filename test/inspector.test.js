@@ -2,6 +2,15 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const TrafficLog = require('../public/inspector');
 
+test('physics rate counts both updates at 30 FPS and network peaks expire after 15 seconds', () => {
+    const timing = new TrafficLog.Timing(100);
+    for (let i = 0; i < 30; i++) timing.steps += 2;
+    timing.probes.push({ at: 250, rtt: 80 }, { at: 1000, rtt: 20 });
+    assert.deepEqual(timing.sample(1100), { stepsPerSecond: 60, peakRttMs: 80 });
+    assert.equal(timing.sample(15250).peakRttMs, 20);
+    assert.equal(timing.sample(16000).peakRttMs, null);
+});
+
 test('traffic measures JSON bytes and excludes inspector probes in both directions', () => {
     const log = new TrafficLog();
     const paint = { index: 51, color: 'blue', score: 2 };
